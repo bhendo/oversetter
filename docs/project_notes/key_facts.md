@@ -37,10 +37,14 @@ Measured on an M4, macOS 27.2.1 (see `docs/plans/2026-12-04-on-device-translatio
 
 ## CI
 
-- `.github/workflows/ci.yml` runs on PRs to `main` and pushes to `main`. Extension format and lint run on `ubuntu-latest`; swift-format lint and `make build` run on the `xcode-27` runner
+- `.github/workflows/ci.yml` runs on PRs to `main` and pushes to `main`. Extension format, lint and tests run on `ubuntu-latest`; swift-format lint, `swift test` and `make build` run on the `xcode-27` runner
 - **Pinned Xcode**: the workflow sets `DEVELOPER_DIR` to `/Applications/Xcode_27.2.app` because the image's default Xcode is older. Bump it with the local Xcode. Use `xcode-27`, not `xcode-27-xlarge`: larger runners are billed even on public repos
 - swift-format runs on macOS so CI and local use the same swift-format, the one in the pinned Xcode
 
 ## Tests
 
-- No automated tests yet (#2). `make check` is format, lint and both builds. The nrk.no timings came from a WebKit harness that was not committed
+- `make test` runs both suites; `make check` runs them between lint and the builds. In CI, `test-extension` is its own `ubuntu-latest` job; `swift test` runs in the `lint-swift` job on `xcode-27`
+- **Content script** (`tests/extension/`, Playwright in WebKit only). `fixtures.js` loads a page with `setContent`, stubs `browser.runtime.sendMessage`, and injects the real `extension/content.js` with `addScriptTag` on every `click()`, the way the toolbar button re-injects it. The `oversetter` fixture stands in for background.js and the native handler: it records `batches` and `badges`, and translates by upper-casing each run unless a test changes the answer. Its methods are documented in `fixtures.js`
+- **WebKit for Playwright** is a separate download (`pnpm exec playwright install webkit`, part of `make setup`) into `~/Library/Caches/ms-playwright`, shared by worktrees. After bumping `@playwright/test`, run it again; the test run says so if it's missing
+- **Swift** (`tests/swift/`, Swift Testing). The root `Package.swift` builds module `OversetterCore` from `Oversetter/Shared (Extension)/Core/` in place, in Swift 5 mode like the Xcode targets. A file added there must need only Foundation, and also goes in `project.xcproj` (the `Core` group). Run by hand with `DEVELOPER_DIR=… xcrun swift test`; build products go to `.build/`
+- Not covered: `Translator`'s session handling and fallbacks (need Apple Intelligence), `background.js` (needs a Safari extension context), `SetupView`. The nrk.no timings in the design doc came from a WebKit harness with the real Translator that was never committed; these tests use a fake translator and measure no timings
