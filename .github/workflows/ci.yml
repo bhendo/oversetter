@@ -49,15 +49,35 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: make lint-extension
 
+  # content.js in Playwright's WebKit. Linux WebKit is a different port from
+  # Safari's, but the tests exercise the engine (DOM, layout, mutation
+  # observers), not the platform.
+  test-extension:
+    name: Test extension
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps webkit
+      - run: make test-extension
+
   # swift-format runs on macOS so CI lints with the same swift-format that
-  # ships in the pinned Xcode, not a Linux toolchain's.
+  # ships in the pinned Xcode, not a Linux toolchain's. swift test shares the
+  # job: it needs nothing more, and macOS runners are the scarce ones.
   lint-swift:
-    name: Lint Swift
+    name: Lint + test Swift
     runs-on: xcode-27
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - run: make lint-swift
+      - run: make test-swift
 
   build:
     name: Build macOS + iOS

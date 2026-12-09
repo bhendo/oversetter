@@ -5,6 +5,11 @@ xcuserdata/
 *.xcuserstate
 node_modules/
 
+# Swift package (make test-swift) and Playwright (make test-extension)
+.build/
+.swiftpm/
+test-results/
+
 # Claude Code
 .claude/worktrees
 .claude/settings.local.json

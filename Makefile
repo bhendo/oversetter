@@ -1,4 +1,5 @@
 .PHONY: setup build build-macos build-ios run clean \
+	test test-extension test-swift \
 	lint lint-extension lint-swift \
 	format format-extension format-swift \
 	check check-extension check-swift
@@ -14,11 +15,13 @@ XCODEBUILD := xcodebuild -project $(PROJECT) -derivedDataPath $(DERIVED) -config
 # needs Develop > Allow Unsigned Extensions); the iOS build is not signed.
 ADHOC := CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
 SWIFT_FORMAT := xcrun swift-format
+SWIFT_SOURCES := Oversetter Package.swift tests/swift
 
 ## Setup — install all dependencies (run once after clone)
 setup:
 	mise install
 	pnpm install
+	pnpm exec playwright install webkit
 
 ## Build — compile the app and its Safari extension
 build: build-macos build-ios
@@ -33,6 +36,15 @@ build-ios:
 run: build-macos
 	open "$(DERIVED)/Build/Products/Debug/Oversetter.app"
 
+## Test — content.js in WebKit (Playwright), Packer with swift test
+test: test-extension test-swift
+
+test-extension:
+	pnpm test
+
+test-swift:
+	xcrun swift test
+
 ## Lint
 lint: lint-extension lint-swift
 
@@ -40,7 +52,7 @@ lint-extension:
 	pnpm lint
 
 lint-swift:
-	$(SWIFT_FORMAT) lint --strict --recursive Oversetter
+	$(SWIFT_FORMAT) lint --strict --recursive $(SWIFT_SOURCES)
 
 ## Format — auto-format all code
 format: format-extension format-swift
@@ -49,17 +61,16 @@ format-extension:
 	pnpm format
 
 format-swift:
-	$(SWIFT_FORMAT) format --in-place --recursive Oversetter
+	$(SWIFT_FORMAT) format --in-place --recursive $(SWIFT_SOURCES)
 
-## Check — verify formatting and linting, then build both platforms
+## Check — verify formatting and linting, run the tests, then build both platforms
 check: check-extension check-swift
 
-check-extension:
+check-extension: lint-extension test-extension
 	pnpm format:check
-	pnpm lint
 
-check-swift: lint-swift build
+check-swift: lint-swift test-swift build
 
 ## Clean — remove this checkout's build products
 clean:
-	rm -rf $(DERIVED)
+	rm -rf $(DERIVED) .build test-results
