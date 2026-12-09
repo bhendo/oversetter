@@ -9,8 +9,9 @@
 
 import SwiftUI
 import Translation
+
 #if os(macOS)
-import SafariServices
+    import SafariServices
 #endif
 
 let extensionBundleIdentifier = "com.bhendo.Oversetter.Extension"
@@ -26,9 +27,11 @@ struct SetupView: View {
                 .frame(width: 96, height: 96)
             Text("Oversetter")
                 .font(.title2.bold())
-            Text("Translates Norwegian web pages to English in Safari. Page text stays on this device.")
-                .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
+            Text(
+                "Translates Norwegian web pages to English in Safari. Page text stays on this device."
+            )
+            .multilineTextAlignment(.center)
+            .foregroundStyle(.secondary)
             Divider()
             ExtensionStatusView()
             Divider()
@@ -41,36 +44,42 @@ struct SetupView: View {
 }
 
 private struct ExtensionStatusView: View {
-#if os(macOS)
-    @State private var enabled: Bool?
+    #if os(macOS)
+        @State private var enabled: Bool?
 
-    var body: some View {
-        VStack(spacing: 10) {
-            switch enabled {
-            case true?:
-                Label("The Safari extension is on.", systemImage: "checkmark.circle.fill")
-            case false?:
-                Label("The Safari extension is off.", systemImage: "xmark.circle")
-            case nil:
-                Text("Turn on Oversetter in the Extensions section of Safari Settings.")
-            }
-            Button("Quit and Open Safari Settings…") {
-                SFSafariApplication.showPreferencesForExtension(withIdentifier: extensionBundleIdentifier) { error in
-                    guard error == nil else { return }
-                    DispatchQueue.main.async { NSApp.terminate(nil) }
+        var body: some View {
+            VStack(spacing: 10) {
+                switch enabled {
+                case true?:
+                    Label("The Safari extension is on.", systemImage: "checkmark.circle.fill")
+                case false?:
+                    Label("The Safari extension is off.", systemImage: "xmark.circle")
+                case nil:
+                    Text("Turn on Oversetter in the Extensions section of Safari Settings.")
+                }
+                Button("Quit and Open Safari Settings…") {
+                    SFSafariApplication.showPreferencesForExtension(
+                        withIdentifier: extensionBundleIdentifier
+                    ) { error in
+                        guard error == nil else { return }
+                        DispatchQueue.main.async { NSApp.terminate(nil) }
+                    }
                 }
             }
+            .task {
+                enabled = try? await SFSafariExtensionManager.stateOfSafariExtension(
+                    withIdentifier: extensionBundleIdentifier
+                ).isEnabled
+            }
         }
-        .task {
-            enabled = try? await SFSafariExtensionManager.stateOfSafariExtension(withIdentifier: extensionBundleIdentifier).isEnabled
-        }
-    }
-#else
-    var body: some View {
-        Text("Turn on Oversetter in Settings → Apps → Safari → Extensions. Then tap the extension’s button in Safari on a Norwegian page.")
+    #else
+        var body: some View {
+            Text(
+                "Turn on Oversetter in Settings → Apps → Safari → Extensions. Then tap the extension’s button in Safari on a Norwegian page."
+            )
             .multilineTextAlignment(.center)
-    }
-#endif
+        }
+    #endif
 }
 
 private struct LanguageStatusView: View {
@@ -84,19 +93,24 @@ private struct LanguageStatusView: View {
             case nil:
                 ProgressView().controlSize(.small)
             case .installed?:
-                Label("Norwegian → English is ready on this device.", systemImage: "checkmark.circle.fill")
+                Label(
+                    "Norwegian → English is ready on this device.",
+                    systemImage: "checkmark.circle.fill")
             case .supported?:
                 Text("Norwegian → English needs a one-time download.")
                 Button("Download Languages…") {
                     if download == nil {
-                        download = .init(source: norwegian, target: english, preferredStrategy: .highFidelity)
+                        download = .init(
+                            source: norwegian, target: english, preferredStrategy: .highFidelity)
                     } else {
-                        download?.invalidate() // re-runs the task after a cancelled download
+                        download?.invalidate()  // re-runs the task after a cancelled download
                     }
                 }
             case .unsupported?:
-                Text("This device can’t translate Norwegian. Norwegian uses the Apple Intelligence translation models: turn on Apple Intelligence in Settings, then reopen this app.")
-                    .multilineTextAlignment(.center)
+                Text(
+                    "This device can’t translate Norwegian. Norwegian uses the Apple Intelligence translation models: turn on Apple Intelligence in Settings, then reopen this app."
+                )
+                .multilineTextAlignment(.center)
             @unknown default:
                 Text("Unknown language status.")
             }
@@ -120,6 +134,7 @@ private struct LanguageStatusView: View {
     }
 
     private func refresh() async {
-        status = await LanguageAvailability(preferredStrategy: .highFidelity).status(from: norwegian, to: english)
+        status = await LanguageAvailability(preferredStrategy: .highFidelity).status(
+            from: norwegian, to: english)
     }
 }
