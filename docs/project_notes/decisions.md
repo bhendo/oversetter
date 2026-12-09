@@ -1,0 +1,71 @@
+# Architectural Decisions
+
+## Entries
+
+### ADR-003: Merge pull requests with merge commits; main only changes through PRs (2026-12-09)
+
+**Context:**
+
+- The repo adopts skriv's delivery loop (#1), whose ADR-008 settles how PRs land: rebase and squash merges rewrite SHAs, so `git branch -d` and worktree removal stop recognizing merged branches, and nothing marks where one PR ends on `main`
+- The repo was private on GitHub's free plan, which refuses rulesets and branch protection (HTTP 403). The rule "never push to main" would have rested on convention alone, and agents push with the maintainer's credentials
+- macOS runner minutes count 10x on private repos (about 200 a month on the free plan), and the build needs a macOS runner
+
+**Decision:**
+
+- The repo is public. That allows the ruleset and makes standard runners, macOS included, free
+- Merge commits are the only merge method in the repo settings. A merge commit takes the PR title as its subject and the PR body as its message; GitHub deletes the head branch on merge
+- Ruleset `Protect main` on the default branch, with no bypass actors: a change needs a pull request merged with a merge commit, and force pushes and deletion are blocked. No approving review is required, since there is one maintainer
+- Branches stay linear: rebase onto `origin/main`, never merge `main` into them
+
+**Consequences:**
+
+- `main` holds the same commits as the PR branch, so `git branch -d`, `git branch --merged`, and worktree removal treat merged branches as merged
+- `git log --first-parent main` lists one commit per PR, `git revert -m1 <merge>` undoes a whole PR, and `git bisect --first-parent` visits only states that were the tip of `main`
+- The merged result is not tested before it lands when `main` moved after the PR's last CI run; CI's push run on `main` catches it afterwards
+- Nothing reaches `main` without a PR, project-notes logs and agent work included. Loosening that means editing the ruleset, not adding a bypass
+- Everything committed is public: no secrets, no private notes. A global gitleaks pre-commit hook scans each commit
+
+### ADR-002: Translate one block per AttributedString request; pack short blocks (2026-12-09)
+
+**Context:**
+
+- The model's cost is per sentence (~0.15 s), not per character. One request per text node made a news front page take ~44 s, mostly menus and headlines
+- A block's text is split across nodes by inline links and formatting; translating nodes separately loses the sentence and its word order
+- Joining short items with newlines doesn't help (the framework splits on lines). The batch API, `translations(from:)`, drops attributes (`attributedTargetText` is nil)
+- A `translate(_: AttributedString)` request keeps custom attributes on the translated runs
+
+**Decision:**
+
+- A unit is one block's text nodes in order ("runs"). `Packer` (`Oversetter/Shared (Extension)/Translator.swift`) tags each run with `RunKey` (`unit << 16 | run`) and sends one `translate(_:)` per pack
+- Units up to 80 characters are packed together, up to 12 units or 300 characters per request, joined by `"; "`. Longer units go alone
+- A unit whose runs come back reordered (V2 word order moves words across runs) or with a worded run missing falls back to translating run by run
+- `Translator` is an actor holding one `.highFidelity` session; batches run one at a time, first come first served, since parallel sessions are no faster
+
+**Consequences:**
+
+- 16 menu labels: 2.3 s → 0.9 s, and labels read better in context ("Personvern" → "Privacy"). nrk.no front page: first English after 1.5 s, all 180 blocks after 15 s
+- Neighbours in a pack sometimes bleed into each other ("Strømprisen" → "Streaming price"); `assemble` also strips a separator the model attached to a unit's last run
+- A fallback unit loses its sentence context, so it can read worse than its neighbours
+- Measurements are from one M4; see `docs/plans/2026-12-04-on-device-translation-design.md`
+
+### ADR-001: Apple Translation framework inside the Safari extension's handler (2026-12-09)
+
+**Context:**
+
+- Safari's own page translation doesn't support Norwegian, and Chrome's translate bar and third-party Safari extensions send page text to a server
+- The candidates were Apple's Translation framework behind a Safari web extension (A), Mozilla's Bergamot Wasm with its nb → en model inside the extension (B), and an existing extension pointed at a local LLM server (C); see `docs/plans/2026-12-04-on-device-translation-design.md`
+- Measured on an M4 with macOS 27.2.1: the framework translates nb → en, but only through the Apple Intelligence models (`.highFidelity`); `.lowLatency` throws `unsupportedSourceLanguage`. A `TranslationSession(installedSource:target:preferredStrategy:)` works headless, including in the Safari web extension handler process. Quality is LLM-grade
+
+**Decision:**
+
+- Design A. The content script collects units and writes translations back; `background.js` caches and relays with `browser.runtime.sendNativeMessage`; `SafariWebExtensionHandler` translates in the extension process through `Translator`. No relay to the containing app
+- The containing app is only setup: whether the Safari extension is on, and downloading the languages, which needs a session from `.translationTask` that the extension process cannot get
+- Deployment target 26.4 on macOS and iOS, the first with `preferredStrategy`. Availability is checked with `LanguageAvailability(preferredStrategy: .highFidelity)`
+- The toolbar button injects `content.js` with `activeTab` and `scripting`; no host permissions
+
+**Consequences:**
+
+- Requires Apple Intelligence turned on; devices without it get a message from `Translator.setupProblem()` instead of a translation
+- Page text never leaves the device. Apple collects usage metrics (bundle ID, language pair), not the text
+- Throughput is the model's ~220–240 chars/s and serialized across tabs, so ordering (viewport first) and the `storage.session` cache carry the perceived speed
+- iOS builds but is untested on a device

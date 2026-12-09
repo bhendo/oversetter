@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  # Post-merge check of main: a PR's last run can predate the commits it
+  # merged on top of (ADR-003).
+  push:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # The xcode-27 image defaults to an older Xcode. Pin the one the project is
+  # built with locally; bump both together (see key_facts.md). The Ubuntu jobs
+  # ignore it.
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+
+# Each timeout-minutes is several times the job's slowest healthy run, so a
+# hung step fails in minutes instead of running to the 6-hour default.
+jobs:
+  format-extension:
+    name: Format extension
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check
+
+  lint-extension:
+    name: Lint extension
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: make lint-extension
+
+  # swift-format runs on macOS so CI lints with the same swift-format that
+  # ships in the pinned Xcode, not a Linux toolchain's.
+  lint-swift:
+    name: Lint Swift
+    runs-on: xcode-27
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: make lint-swift
+
+  build:
+    name: Build macOS + iOS
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: xcodebuild -version
+      - run: make build

@@ -111,14 +111,17 @@ enum Packer {
             } else if hasWords(src) {
                 return nil
             } else {
-                out.append("") // punctuation or space the model moved into another run
+                out.append("")  // punctuation or space the model moved into another run
             }
         }
         // The pack separator sometimes ends up attached to the unit's last run.
         if let last = out.indices.last, !(unit.last ?? "").hasSuffix(";") {
             var t = out[last]
             while t.last == " " { t.removeLast() }
-            if t.last == ";" { t.removeLast(); out[last] = t }
+            if t.last == ";" {
+                t.removeLast()
+                out[last] = t
+            }
         }
         return out
     }
@@ -150,7 +153,10 @@ actor Translator {
 
         // Norwegian is only available through the Apple Intelligence models (.highFidelity);
         // the older .lowLatency models report unsupportedSourceLanguage for nb.
-        let session = self.session ?? TranslationSession(installedSource: norwegian, target: english, preferredStrategy: .highFidelity)
+        let session =
+            self.session
+            ?? TranslationSession(
+                installedSource: norwegian, target: english, preferredStrategy: .highFidelity)
         self.session = session
 
         let packs = Packer.pack(units)
@@ -169,7 +175,9 @@ actor Translator {
                 let got = Packer.runs(of: text)
                 for u in pack { out[u] = Packer.assemble(u, units[u], got) }
             } catch {
-                log.error("pack of \(pack.count, privacy: .public) failed: \(String(describing: error), privacy: .public)")
+                log.error(
+                    "pack of \(pack.count, privacy: .public) failed: \(String(describing: error), privacy: .public)"
+                )
                 if !checkedSetup {
                     checkedSetup = true
                     if let setup = await Self.setupProblem() {
@@ -198,25 +206,32 @@ actor Translator {
         }
 
         let elapsed = ContinuousClock.now - start
-        log.info("\(units.count, privacy: .public) units, \(packs.count, privacy: .public) requests, \(chars, privacy: .public) chars in \(elapsed, privacy: .public); \(fallbacks, privacy: .public) run-by-run fallbacks, \(failures, privacy: .public) runs untranslated")
+        log.info(
+            "\(units.count, privacy: .public) units, \(packs.count, privacy: .public) requests, \(chars, privacy: .public) chars in \(elapsed, privacy: .public); \(fallbacks, privacy: .public) run-by-run fallbacks, \(failures, privacy: .public) runs untranslated"
+        )
 
         let total = units.reduce(0) { $0 + $1.filter(Packer.hasWords).count }
         if total > 0 && failures == total {
             self.session = nil
-            return .failure(TranslatorFailure(message: "Translation failed for every piece of text in this batch."))
+            return .failure(
+                TranslatorFailure(
+                    message: "Translation failed for every piece of text in this batch."))
         }
         return .success(out.map { $0 ?? [] })
     }
 
     /// A user-facing explanation when the languages are not usable on this device.
     static func setupProblem() async -> String? {
-        switch await LanguageAvailability(preferredStrategy: .highFidelity).status(from: norwegian, to: english) {
+        switch await LanguageAvailability(preferredStrategy: .highFidelity).status(
+            from: norwegian, to: english)
+        {
         case .installed:
             return nil
         case .supported:
             return "Norwegian is not downloaded yet. Open the Oversetter app and download it."
         case .unsupported:
-            return "This device cannot translate Norwegian. It needs Apple Intelligence turned on in Settings."
+            return
+                "This device cannot translate Norwegian. It needs Apple Intelligence turned on in Settings."
         @unknown default:
             return nil
         }

@@ -10,8 +10,22 @@
 
     // Elements whose text is not prose, or must not be rewritten.
     const SKIP_TAGS = new Set([
-        "script", "style", "noscript", "template", "code", "pre", "kbd", "samp", "var",
-        "textarea", "input", "select", "option", "canvas", "iframe", "object",
+        "script",
+        "style",
+        "noscript",
+        "template",
+        "code",
+        "pre",
+        "kbd",
+        "samp",
+        "var",
+        "textarea",
+        "input",
+        "select",
+        "option",
+        "canvas",
+        "iframe",
+        "object",
     ]);
     const HTML_NS = "http://www.w3.org/1999/xhtml";
     const TOAST_ID = "__oversetter-toast";
@@ -29,13 +43,13 @@
     // up to a line break, in document order. It is translated as one piece so a
     // sentence keeps its context across links and bold text, and each node gets
     // back its own part of the translation.
-    const units = new Set();     // every unit on the page
-    const pending = new Set();   // units waiting for a translation
-    const unitOf = new Map();    // Text node -> its unit
-    const original = new Map();  // Text node -> its Norwegian value
-    const applied = new Map();   // Text node -> the value we wrote into it
-    const cache = new Map();     // unit key -> translated runs
-    let mode = "translated";     // or "original"
+    const units = new Set(); // every unit on the page
+    const pending = new Set(); // units waiting for a translation
+    const unitOf = new Map(); // Text node -> its unit
+    const original = new Map(); // Text node -> its Norwegian value
+    const applied = new Map(); // Text node -> the value we wrote into it
+    const cache = new Map(); // unit key -> translated runs
+    let mode = "translated"; // or "original"
     let running = false;
     let failed = false;
     let batches = 0;
@@ -55,7 +69,11 @@
     }
 
     function insideRejected(node) {
-        for (let el = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement; el; el = el.parentElement) {
+        for (
+            let el = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+            el;
+            el = el.parentElement
+        ) {
             if (rejectElement(el)) return true;
         }
         return false;
@@ -85,15 +103,19 @@
         // Consecutive text nodes form one unit while they share a block and no line
         // break, nested block or skipped element (inline <code>, say) lies between.
         let boundary = 0;
-        const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
-            acceptNode(n) {
-                if (n.nodeType === Node.ELEMENT_NODE && rejectElement(n)) {
-                    boundary++;
-                    return NodeFilter.FILTER_REJECT;
-                }
-                return NodeFilter.FILTER_ACCEPT;
-            },
-        });
+        const walker = document.createTreeWalker(
+            root,
+            NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+            {
+                acceptNode(n) {
+                    if (n.nodeType === Node.ELEMENT_NODE && rejectElement(n)) {
+                        boundary++;
+                        return NodeFilter.FILTER_REJECT;
+                    }
+                    return NodeFilter.FILTER_ACCEPT;
+                },
+            }
+        );
         let nodes = [];
         let block = null;
         let unitBoundary = -1;
@@ -202,7 +224,9 @@
     function nextBatch() {
         const vh = window.innerHeight;
         const rects = new Map();
-        const order = [...pending].map((u) => [distance(u.block, vh, rects), u]).sort((a, b) => a[0] - b[0]);
+        const order = [...pending]
+            .map((u) => [distance(u.block, vh, rects), u])
+            .sort((a, b) => a[0] - b[0]);
         const limit = batches === 0 ? FIRST_BATCH_CHARS : BATCH_CHARS;
         const batch = [];
         const seen = new Set();
@@ -228,7 +252,10 @@
                 badge();
                 if (batch.length === 0) break;
                 batches++;
-                const res = await browser.runtime.sendMessage({ type: "translate", units: batch.map((u) => u.runs) });
+                const res = await browser.runtime.sendMessage({
+                    type: "translate",
+                    units: batch.map((u) => u.runs),
+                });
                 if (!res || res.error || !Array.isArray(res.translations)) {
                     fail(res?.error ?? "No response from the Oversetter app extension.");
                     break;
@@ -260,7 +287,8 @@
         }
         if (mode === "translated") {
             mode = "original";
-            for (const [t, value] of original) if (t.isConnected && t.nodeValue !== value) t.nodeValue = value;
+            for (const [t, value] of original)
+                if (t.isConnected && t.nodeValue !== value) t.nodeValue = value;
             applied.clear();
             badge();
         } else {
@@ -273,7 +301,8 @@
     function badge() {
         let text = "";
         if (failed) text = "!";
-        else if (mode === "translated" && pending.size > 0) text = pending.size > 999 ? "999+" : String(pending.size);
+        else if (mode === "translated" && pending.size > 0)
+            text = pending.size > 999 ? "999+" : String(pending.size);
         else if (mode === "translated") text = "EN";
         browser.runtime.sendMessage({ type: "badge", text }).catch(() => {});
     }
@@ -292,10 +321,19 @@
         el.setAttribute("role", "alert");
         el.textContent = message;
         el.style.cssText = [
-            "all: initial", "position: fixed", "z-index: 2147483647", "top: 12px", "right: 12px",
-            "max-width: 360px", "padding: 10px 14px", "border-radius: 8px", "background: #1d1d1f",
-            "color: #fff", "font: 13px/1.4 -apple-system, system-ui, sans-serif",
-            "box-shadow: 0 4px 16px rgba(0,0,0,.3)", "cursor: pointer",
+            "all: initial",
+            "position: fixed",
+            "z-index: 2147483647",
+            "top: 12px",
+            "right: 12px",
+            "max-width: 360px",
+            "padding: 10px 14px",
+            "border-radius: 8px",
+            "background: #1d1d1f",
+            "color: #fff",
+            "font: 13px/1.4 -apple-system, system-ui, sans-serif",
+            "box-shadow: 0 4px 16px rgba(0,0,0,.3)",
+            "cursor: pointer",
         ].join(";");
         el.addEventListener("click", hideToast);
         document.documentElement.appendChild(el);
@@ -320,7 +358,11 @@
                     continue;
                 }
                 // Our own writes, or our restore of the original.
-                if (applied.get(t) === t.nodeValue || (mode === "original" && original.get(t) === t.nodeValue)) continue;
+                if (
+                    applied.get(t) === t.nodeValue ||
+                    (mode === "original" && original.get(t) === t.nodeValue)
+                )
+                    continue;
                 // The page rewrote a node we had handled. Put the rest of its unit
                 // back in Norwegian and collect the block again as new source text.
                 for (const n of unit.nodes) {
@@ -341,6 +383,10 @@
 
     window.__oversetter = { toggle };
     collect(document.body ?? document.documentElement);
-    observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+    observer.observe(document.documentElement, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+    });
     pump();
 })();
