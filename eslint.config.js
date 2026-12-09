@@ -12,4 +12,12 @@ export default [
       globals: { ...globals.browser, ...globals.webextensions },
     },
   },
+  {
+    // Playwright tests run in Node. The callbacks they pass to page.evaluate()
+    // run in the page, and use only window and document from it.
+    files: ["tests/**/*.js", "playwright.config.js"],
+    languageOptions: {
+      globals: { ...globals.node, window: "readonly", document: "readonly" },
+    },
+  },
 ];

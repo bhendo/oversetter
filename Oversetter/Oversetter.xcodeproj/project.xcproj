@@ -77,6 +77,18 @@
             "Oversetter Extension (macOS)/compile-sources",
           ],
         }, {
+          "kind": "group",
+          "path": "Core",
+          "children": [
+            {
+              "path": "Packer.swift",
+              "target-membership": [
+                "Oversetter Extension (iOS)/compile-sources",
+                "Oversetter Extension (macOS)/compile-sources",
+              ],
+            },
+          ],
+        }, {
           "path": "Translator.swift",
           "target-membership": [
             "Oversetter Extension (iOS)/compile-sources",

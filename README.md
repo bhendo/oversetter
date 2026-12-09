@@ -14,7 +14,7 @@ A Safari extension that translates Norwegian (Bokmål) web pages to English on y
 
 - macOS 26.4 or later, with Apple Intelligence turned on (only its models translate Norwegian). iOS 26.4+ builds but is untested
 - [Xcode](https://developer.apple.com/xcode/) 27.2
-- [mise](https://mise.jdx.dev/) — manages Node and pnpm for the linters
+- [mise](https://mise.jdx.dev/) — manages Node and pnpm for the linters and the extension tests
 
 ## Quick Start
 
@@ -36,7 +36,8 @@ make run
 ```bash
 make run       # Build and launch the macOS app
 make build     # Build macOS and iOS
-make check     # Format check, lint, and both builds (what CI runs)
+make test      # Content script in WebKit (Playwright), Swift with swift test
+make check     # Format check, lint, tests, and both builds (what CI runs)
 make lint      # ESLint + swift-format lint
 make format    # Auto-format all code
 make clean     # Remove build products
@@ -47,6 +48,7 @@ make clean     # Remove build products
 ```
 extension/     Web extension (manifest, background and content scripts)
 Oversetter/    Xcode project: macOS + iOS app and native extension handler
+tests/         Content-script tests (Playwright) and Swift tests (Package.swift)
 docs/          Design doc and project notes
 ```
 
