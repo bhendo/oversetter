@@ -2,6 +2,21 @@
 
 ## Entries
 
+### 2026-12-09 - #2: Test harnesses for Translator.swift and the content script
+
+- **Status**: Completed on branch `test/2-test-harnesses` (PR pending review)
+- **Description**: `make test` runs two suites, and `make check` and CI run them too.
+  - **Content script:** Playwright in WebKit (`tests/extension/`) injects the real `extension/content.js` into test pages, the way the toolbar button does, with a fake translator in place of background.js and the handler. 19 tests: unit collection (runs, block and `<br>` boundaries, skipped elements, whitespace, duplicates), batching (first batch size, viewport-first order, following the scroll, one batch in flight), writing back (edge whitespace, missing runs), the toolbar toggle and retry after an error, and pages that change.
+  - **Swift:** `Packer` and `RunKey` moved from `Translator.swift` to `Core/Packer.swift` (code unchanged; `pack`'s doc comment now says what it does). A root `Package.swift` compiles `Core/` as `OversetterCore` for 23 Swift Testing tests (`tests/swift/`) of pack, source, runs, assemble and hasWords, plus a round trip.
+  - **CI:** a `test-extension` job (Ubuntu, `playwright install --with-deps webkit`); `swift test` joins the `lint-swift` job on `xcode-27`.
+- **URL**: https://github.com/bhendo/oversetter/issues/2
+- **Notes**:
+  - **Why a Swift package, not an Xcode test target:** `swift test` needs no scheme, test host or signing, and no hand-written test target in the undocumented `project.xcproj` JSON format. The Xcode targets still compile `Packer.swift` themselves. `Core/` is the boundary, so the package needs no file lists
+  - **Why Playwright WebKit, not jsdom or splitting content.js:** batching depends on real layout (`getBoundingClientRect`, computed `display`), which jsdom doesn't do, and injecting the shipped file tests it as Safari runs it, without restructuring it into modules
+  - **Mutation check:** breaking each of 12 behaviours in `content.js` (br boundaries, batch size, the one-in-flight guard, restore, whitespace, viewport order, hidden text, dedup, contenteditable, mode checks, mutation pumping, unit restore) fails at least one test; so do the reorder check and separator strip in `Packer`
+  - **Pinned, not changed:** `Packer.pack` packs the short units on either side of a long one into one request (`aLongUnitDoesNotSplitTheShortOnesAroundIt`). Its doc comment said "consecutive"; it now describes this behaviour. Whether to change the behaviour is open
+  - **Untested:** `Translator`'s session and fallback loop, `background.js`, `SetupView`
+
 ### 2026-12-09 - #1: Set up the delivery workflow from skriv
 
 - **Status**: Completed on branch `chore/1-workflow-setup` (PR pending review)
