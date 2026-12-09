@@ -1,0 +1,19 @@
+{
+  "name": "oversetter",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@12.26.0",
+  "scripts": {
+    "lint": "eslint extension/",
+    "lint:fix": "eslint extension/ --fix",
+    "format": "prettier --write extension/",
+    "format:check": "prettier --check extension/"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2"
+  }
+}

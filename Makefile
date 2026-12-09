@@ -1,0 +1,65 @@
+.PHONY: setup build build-macos build-ios run clean \
+	lint lint-extension lint-swift \
+	format format-extension format-swift \
+	check check-extension check-swift
+
+# xcode-select may point at the Command Line Tools, which have no xcodebuild.
+# CI sets DEVELOPER_DIR to its pinned Xcode; this default covers local use.
+export DEVELOPER_DIR ?= /Applications/Xcode.app/Contents/Developer
+
+PROJECT := Oversetter/Oversetter.xcodeproj
+DERIVED := build
+XCODEBUILD := xcodebuild -project $(PROJECT) -derivedDataPath $(DERIVED) -configuration Debug -quiet
+# No signing identity needed: the macOS build is signed ad hoc (Safari then
+# needs Develop > Allow Unsigned Extensions); the iOS build is not signed.
+ADHOC := CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
+SWIFT_FORMAT := xcrun swift-format
+
+## Setup — install all dependencies (run once after clone)
+setup:
+	mise install
+	pnpm install
+
+## Build — compile the app and its Safari extension
+build: build-macos build-ios
+
+build-macos:
+	$(XCODEBUILD) -scheme "Oversetter (macOS)" -destination generic/platform=macOS $(ADHOC) build
+
+build-ios:
+	$(XCODEBUILD) -scheme "Oversetter (iOS)" -destination generic/platform=iOS CODE_SIGNING_ALLOWED=NO build
+
+## Run — build and launch the macOS app, which registers the extension with Safari
+run: build-macos
+	open "$(DERIVED)/Build/Products/Debug/Oversetter.app"
+
+## Lint
+lint: lint-extension lint-swift
+
+lint-extension:
+	pnpm lint
+
+lint-swift:
+	$(SWIFT_FORMAT) lint --strict --recursive Oversetter
+
+## Format — auto-format all code
+format: format-extension format-swift
+
+format-extension:
+	pnpm format
+
+format-swift:
+	$(SWIFT_FORMAT) format --in-place --recursive Oversetter
+
+## Check — verify formatting and linting, then build both platforms
+check: check-extension check-swift
+
+check-extension:
+	pnpm format:check
+	pnpm lint
+
+check-swift: lint-swift build
+
+## Clean — remove this checkout's build products
+clean:
+	rm -rf $(DERIVED)

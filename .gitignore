@@ -3,3 +3,9 @@ build/
 DerivedData/
 xcuserdata/
 *.xcuserstate
+node_modules/
+
+# Claude Code
+.claude/worktrees
+.claude/settings.local.json
+CLAUDE.local.md

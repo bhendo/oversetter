@@ -1,0 +1,4 @@
+# Before any `pnpm run` or `pnpm exec` (and `pnpm <bin>`), reinstall
+# node_modules if package.json or pnpm-lock.yaml changed since the last
+# install, so a pull that adds a dependency can't break the build.
+verifyDepsBeforeRun: install
