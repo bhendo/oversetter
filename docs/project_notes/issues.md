@@ -2,6 +2,22 @@
 
 ## Entries
 
+### 2026-12-10 - #5: Test background.js in the WebKit harness
+
+- **Status**: Completed on branch `test/5-background-harness` (PR pending review)
+- **Description**: The extension tests now run the real `background.js` as well as `content.js`.
+  - **Harness:** `background.js` loads in a page of its own, with stubs for `action`, `runtime`, `scripting` and `storage.session`; each test page is a tab. `click()` fires `action.onClicked`, so `scripting.executeScript` injects `content.js`; `runtime.sendMessage` reaches `background.js`'s listener with the tab as sender. The fake translator moved behind `sendNativeMessage`, the handler's contract. `batches` still records what `content.js` sends; `nativeBatches` records what reaches the handler. The 19 content-script tests pass unchanged.
+  - **Tests:** 9 in `background.spec.js`. Cache: a unit cached by one tab isn't sent from another; a partial hit sends only the misses and answers in request order; over quota, the cache is cleared and the new entries stored; without `storage.session`, everything is sent. Native messaging: a rejected `sendNativeMessage`, no reply and a reply without translations become `{ error }`. Badges go to the sender's tab, and a page that refuses injection gets "!".
+  - **Error check:** a test fails if `background.js` throws or leaves a promise rejection unhandled (WebKit reports both as `pageerror`).
+- **URL**: https://github.com/bhendo/oversetter/issues/5
+- **Notes**:
+  - **Why a separate page for background.js:** it keeps the two scripts' globals apart, as Safari does, and every message crosses Playwright's serialization, so each side gets a copy
+  - **`batches` stays at the content.js seam:** recording it at the handler instead would let `background.js`'s cache hide a regression in `content.js`'s own cache. Clearing that cache on re-toggle passed all 19 content tests that way; it fails 3 now
+  - **Recorded `answers`:** `content.js` repeats `background.js`'s "No response" check, so the page alone can't show whether `background.js` turned a missing reply into `{ error }`. The fixture records what `background.js` answered
+  - **Quota in entries, not bytes:** `background.js` only sees `set()` throw, and a count keeps the test independent of the cache's key format
+  - **Mutation check:** breaking each of 13 behaviours in `background.js` (cache hits, sending only misses, answer order, clear on full, retry after clear, the `get` and final `set` catches, both error conversions, the sender's tab, the badge on a failed injection, the badge colour's tab, the native message's `type`) fails at least one test. The suite passed 140 of 140 runs repeated 5 times
+  - **Still untested:** `Translator`'s session and fallbacks, `SetupView`, and Safari's own side of the stubbed APIs
+
 ### 2026-12-10 - #7: Adopt the dev-workflow plugin
 
 - **Status**: Completed on branch `chore/7-adopt-dev-workflow` (PR pending review)
