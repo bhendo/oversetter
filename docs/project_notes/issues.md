@@ -2,6 +2,13 @@
 
 ## Entries
 
+### 2026-12-10 - #10: Write .claude/settings.json in Claude Code's key order
+
+- **Status**: Completed on branch `chore/10-settings-key-order` (PR pending review)
+- **Description**: `enabledPlugins` now comes before `extraKnownMarketplaces`, the order Claude Code writes, so `claude plugin install dev-workflow@bhendo --scope project` no longer leaves a key-order-only diff on each new machine. Same content
+- **URL**: https://github.com/bhendo/oversetter/issues/10
+- **Notes**: Found installing the plugin after the adoption; the dev-workflow scaffold writes this order since bhendo/claude-plugins#5
+
 ### 2026-12-10 - #5: Test background.js in the WebKit harness
 
 - **Status**: Completed on branch `test/5-background-harness` (PR pending review)
