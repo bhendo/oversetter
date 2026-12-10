@@ -1,4 +1,4 @@
-// The content-script tests (tests/extension) run in Playwright's WebKit, the engine
+// The extension tests (tests/extension) run in Playwright's WebKit, the engine
 // Safari uses. `make setup` downloads it; `make test-extension` runs them.
 import { defineConfig, devices } from "@playwright/test";
 

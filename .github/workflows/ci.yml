@@ -49,7 +49,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: make lint-extension
 
-  # content.js in Playwright's WebKit. Linux WebKit is a different port from
+  # content.js and background.js in Playwright's WebKit. Linux WebKit is a different port from
   # Safari's, but the tests exercise the engine (DOM, layout, mutation
   # observers), not the platform.
   test-extension:
