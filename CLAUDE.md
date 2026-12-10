@@ -61,60 +61,46 @@ make format-swift      # swift-format format
 
 Tests cover `content.js` (in WebKit, with a fake translator) and `Packer`. `Translator`'s session handling and `background.js` are untested: they need the Translation framework or a Safari extension context.
 
-## Git Workflow
+<!-- dev-workflow:begin. /dev-workflow:adopt rewrites this block from the plugin, so change it there (github.com/bhendo/claude-plugins, plugins/dev-workflow). This project's own rules go in "Workflow Specifics" after the block. -->
 
-- Standard delivery loop, even for small fixes: file a GitHub issue (`gh issue create`), branch from `main` in a worktree, implement with regression tests, run `make check`, polish the branch, open a PR that references the issue, and wait for review — never commit directly to `main`
-- PRs merge with a merge commit, the only method the repo allows (ADR-003); the PR title becomes its subject and the PR body its message. The `Protect main` ruleset rejects every direct push to `main`, with no bypass, so all changes, project-notes logs included, go through a PR
-- Keep a branch current by rebasing onto `origin/main` and pushing with `--force-with-lease`; never merge `main` into a branch. `git log --first-parent main` reads one commit per PR
-- Branch naming: `<type>/<issue-number>-<short-description>` where type is `feature`, `bug`, `chore`, `refactor`, `docs`, etc. (e.g., `feature/42-viewport-retranslate`, `bug/15-fix-toggle`)
-- One worktree per task: `claude -w <name>` (or EnterWorktree) checks out `origin/main` in `.claude/worktrees/<name>` on a `worktree-<name>` branch. Rename it to the convention (`git branch -m`); the first `pnpm` command installs `node_modules`. Each worktree builds into its own `build/`
-- The repo is public (ADR-003): never commit secrets or private notes
-- Log the completed work in `docs/project_notes/issues.md` before opening the PR (see Project Memory System)
+## Delivery Workflow
+
+This repo follows the [dev-workflow](https://github.com/bhendo/claude-plugins/tree/main/plugins/dev-workflow) delivery loop. Where the plugin is installed, `/dev-workflow:deliver` runs it; the rules below hold either way.
+
+- Every change, however small, goes through the loop: file a GitHub issue (`gh issue create`), branch from `origin/main` in a worktree, implement with regression tests, pass the gate (see Workflow Specifics), polish the branch (`/dev-workflow:polish-branch`), log the work in `docs/project_notes/issues.md`, open a PR that references the issue, and wait for review. Never merge a PR yourself
+- Never commit to `main`. PRs merge with a merge commit, the only method the repo allows; the PR title becomes the commit's subject and the PR body its message. The `Protect main` ruleset rejects every direct push, with no bypass, so all changes, project-notes logs included, go through a PR
+- Branch names: `<type>/<issue-number>-<short-description>`, where type is `feature`, `bug`, `chore`, `refactor`, `docs`, etc. (e.g. `feature/42-add-dark-mode`, `bug/15-fix-save-crash`)
+- One worktree per task: `claude -w <name>` (or EnterWorktree) checks out `origin/main` in `.claude/worktrees/<name>` on a `worktree-<name>` branch. Rename it to the convention with `git branch -m`
+- Keep a branch current by rebasing onto `origin/main` and pushing with `--force-with-lease`; never merge `main` into a branch. `git log --first-parent main` then reads one commit per PR, and merged branches stay ancestors of `main`, so `git branch -d` and worktree removal see them as merged
+- Commit subjects: `<type>: <what changed> (#<issue>)` with `feat`, `fix`, `test`, `refactor`, `docs` or `chore`; the work-log commit is `docs(project-notes): log #<issue> <topic>`
+- Design docs live in `docs/plans/` and are committed. Implementation plans are working documents: never commit them
+
+## Project Memory
+
+`docs/project_notes/` keeps what one session learned so the next doesn't relearn it:
+
+- **decisions.md**: ADRs with context and trade-offs. Check it before proposing an architectural change; if a proposal conflicts with an ADR, say so and why the decision should change
+- **bugs.md**: search it for the symptom before debugging, and log each fixed bug's root cause, solution and prevention
+- **key_facts.md**: configuration, internals and gotchas. Check it when debugging, and add what took effort to find out
+- **issues.md**: the work log. Add the entry before opening the PR
+
+When debugging, instrument with logging before attempting a fix, and confirm the fix is actually running.
+
+<!-- dev-workflow:end -->
+
+## Workflow Specifics
+
+- **Gate:** `make check` (format, lint, tests, and both builds)
+- **Merge policy:** ADR-003 records why the repo merges with merge commits, protects `main`, and is public
+- **Public repo:** never commit secrets or private notes
+- **Worktree setup:** the first `pnpm` command installs `node_modules`. Each worktree builds into its own `build/`
+- **Debugging:** `docs/project_notes/key_facts.md` covers how the Translation framework behaves. Check that a fix is running: native code logs through `os.Logger` (stream it with `/usr/bin/log`), the extension through Safari's Web Inspector, not the terminal
 
 ## Formatting & Linting
 
 - **Swift:** swift-format from the Xcode toolchain (config in `.swift-format`: 4-space indent, 100 columns), linted with `--strict`
 - **JavaScript:** ESLint (`eslint.config.js`, classic scripts with browser and WebExtension globals) + Prettier (`.prettierrc`, 4-space indent)
 - Run `make check` before committing
-
-## Plans
-
-- Design docs live in `docs/plans/` and should be committed
-- **Never commit implementation plans** — they are ephemeral working documents, not permanent artifacts
-
-## Project Memory System
-
-This project maintains institutional knowledge in `docs/project_notes/` for consistency across sessions.
-
-### Memory Files
-
-- **bugs.md** - Bug log with dates, solutions, and prevention notes
-- **decisions.md** - Architectural Decision Records (ADRs) with context and trade-offs
-- **key_facts.md** - Project layout, build quirks, Translation framework behavior, debugging tips
-- **issues.md** - Work log with ticket IDs, descriptions, and URLs
-
-### Memory-Aware Protocols
-
-**Before proposing architectural changes:**
-
-- Check `docs/project_notes/decisions.md` for existing decisions
-- Verify the proposed approach doesn't conflict with past choices
-
-**When encountering errors or bugs:**
-
-- Search `docs/project_notes/bugs.md` for similar issues
-- Apply known solutions if found
-- Document new bugs and solutions when resolved
-
-**When debugging:**
-
-- Check `docs/project_notes/key_facts.md` for internals gotchas
-- Always instrument with logging before attempting fixes
-- Verify fixes are running: native code logs through `os.Logger` (stream it with `/usr/bin/log`), the extension through Safari's Web Inspector, not the terminal
-
-**When completing work on tickets:**
-
-- Log completed work in `docs/project_notes/issues.md`
 
 ## License
 
