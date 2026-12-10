@@ -36,7 +36,7 @@ build-ios:
 run: build-macos
 	open "$(DERIVED)/Build/Products/Debug/Oversetter.app"
 
-## Test — content.js in WebKit (Playwright), Packer with swift test
+## Test — the extension's scripts in WebKit (Playwright), Packer with swift test
 test: test-extension test-swift
 
 test-extension:
