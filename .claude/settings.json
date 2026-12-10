@@ -1,0 +1,14 @@
+{
+  "extraKnownMarketplaces": {
+    "bhendo": {
+      "source": {
+        "source": "github",
+        "repo": "bhendo/claude-plugins"
+      },
+      "autoUpdate": true
+    }
+  },
+  "enabledPlugins": {
+    "dev-workflow@bhendo": true
+  }
+}

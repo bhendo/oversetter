@@ -2,6 +2,16 @@
 
 ## Entries
 
+### 2026-12-10 - #7: Adopt the dev-workflow plugin
+
+- **Status**: Completed on branch `chore/7-adopt-dev-workflow` (PR pending review)
+- **Description**: The delivery loop now comes from the shared [dev-workflow](https://github.com/bhendo/claude-plugins/tree/main/plugins/dev-workflow) plugin instead of a copy in this repo. CLAUDE.md's Git Workflow, Plans and Project Memory System sections became the plugin's managed block (Delivery Workflow, Project Memory), followed by a Workflow Specifics section with this repo's own rules. `.claude/settings.json` enables `dev-workflow@bhendo`, and `.claude/skills/polish-branch` is gone: it's `/dev-workflow:polish-branch` now
+- **URL**: https://github.com/bhendo/oversetter/issues/7
+- **Notes**:
+  - **Install once per machine:** `claude plugin install dev-workflow@bhendo --scope project`. Cloud sessions don't load the plugin; the block in CLAUDE.md carries the rules there
+  - **Changing the rules:** change them in the plugin and re-run `/dev-workflow:adopt` here. Edits inside the block get overwritten; this repo's own rules go in Workflow Specifics
+  - **GitHub settings** already matched the plugin's merge policy (ADR-003), so nothing changed there
+
 ### 2026-12-09 - #2: Test harnesses for Translator.swift and the content script
 
 - **Status**: Completed on branch `test/2-test-harnesses` (PR pending review)
