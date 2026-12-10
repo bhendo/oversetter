@@ -1,4 +1,7 @@
 {
+  "enabledPlugins": {
+    "dev-workflow@bhendo": true
+  },
   "extraKnownMarketplaces": {
     "bhendo": {
       "source": {
@@ -7,8 +10,5 @@
       },
       "autoUpdate": true
     }
-  },
-  "enabledPlugins": {
-    "dev-workflow@bhendo": true
   }
 }
