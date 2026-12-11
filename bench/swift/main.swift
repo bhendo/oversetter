@@ -84,7 +84,10 @@ struct Run: Codable {
     var firstSeconds = 0.0
     var totalSeconds = 0.0
     var requests = 0
-    /// The units translated run by run, by key.
+    /// Batch.Outcome's units, by key: fitted to their runs in reading order, retried
+    /// alone, and translated run by run.
+    var moved: [String] = []
+    var retried: [String] = []
     var fallbacks: [String] = []
     var runRequests = 0
     var untranslated = 0
@@ -164,6 +167,8 @@ func run(_ strategy: Strategy, _ batches: [[[String]]]) async throws -> Run {
             })
         if n == 0 { out.firstSeconds = (clock.now - start) / .seconds(1) }
         out.requests += outcome.requests
+        out.moved += outcome.moved.map { key(batch[$0]) }
+        out.retried += outcome.retried.map { key(batch[$0]) }
         out.fallbacks += outcome.fallbacks.map { key(batch[$0]) }
         out.runRequests += outcome.runRequests
         out.untranslated += outcome.untranslated
@@ -181,14 +186,14 @@ func format(_ s: Double) -> String { String(format: "%.1f s", s) }
 func table(_ page: PageResult) -> String {
     let chars = page.units.reduce(0) { $0 + $1.reduce(0) { $0 + $1.count } }
     var md = "## \(page.page)\n\n\(page.url), \(page.units.count) units, \(chars) characters\n\n"
-    md += "| Strategy | Batches | Requests | Fallbacks | Run requests | Untranslated | "
-    md += "First English | Total | Unstable | Errors |\n"
-    md += "|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|\n"
+    md += "| Strategy | Batches | Requests | Moved | Retried | Fallbacks | Run requests | "
+    md += "Untranslated | First English | Total | Unstable | Errors |\n"
+    md += "|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|\n"
     for s in page.strategies {
         let r = s.runs[0]
         let (first, total) = s.median
-        md += "| \(s.strategy.name) | \(s.batches) | \(r.requests) | \(r.fallbacks.count) | "
-        md += "\(r.runRequests) | "
+        md += "| \(s.strategy.name) | \(s.batches) | \(r.requests) | \(r.moved.count) | "
+        md += "\(r.retried.count) | \(r.fallbacks.count) | \(r.runRequests) | "
         md += "\(r.untranslated) | \(format(first)) | \(format(total)) | \(s.unstable) | "
         md += "\(r.errors.count) |\n"
     }
@@ -214,15 +219,17 @@ func shown(_ unit: [String], _ english: [String]) -> String {
 func sideBySide(_ page: PageResult) -> String {
     var md = "# \(page.page): units the strategies translated differently\n\n"
     md += "\(page.url), captured \(page.captured). Each run keeps its Norwegian's edge "
-    md += "spaces, as on the page; ⟲ marks a unit translated run by run.\n\n"
-    let fallbacks = page.strategies.map { Set($0.runs[0].fallbacks) }
+    md += "spaces, as on the page; ⇄ marks a unit whose words moved across its runs, and "
+    md += "⟲ one translated run by run.\n\n"
     var differing = 0
     for (i, unit) in page.units.enumerated() {
         let k = key(unit)
         var byEnglish: [(String, [String])] = []
-        for (s, fellBack) in zip(page.strategies, fallbacks) {
-            var text = s.runs[0].english[k].map { shown(unit, $0) } ?? "(not in this capture)"
-            if fellBack.contains(k) { text += " ⟲" }
+        for s in page.strategies {
+            let r = s.runs[0]
+            var text = r.english[k].map { shown(unit, $0) } ?? "(not in this capture)"
+            if r.moved.contains(k) { text += " ⇄" }
+            if r.fallbacks.contains(k) { text += " ⟲" }
             if let same = byEnglish.firstIndex(where: { $0.0 == text }) {
                 byEnglish[same].1.append(s.strategy.name)
             } else {
@@ -309,6 +316,7 @@ func bench(_ options: Options) async throws {
                 stderr(
                     "\(page) \(strategy.name) run \(n): first \(format(r.firstSeconds)), "
                         + "total \(format(r.totalSeconds)), \(r.requests) requests, "
+                        + "\(r.moved.count) moved, \(r.retried.count) retried, "
                         + "\(r.fallbacks.count) fallbacks, \(r.errors.count) errors")
                 runs.append(r)
             }

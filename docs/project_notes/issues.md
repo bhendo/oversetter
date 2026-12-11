@@ -2,6 +2,23 @@
 
 ## Entries
 
+### 2026-12-11 - #12: Make the fallback for units that don't map back cheaper and better
+
+- **Status**: Completed on branch `feature/12-cheaper-fallback` (PR pending review)
+- **Description**: A unit whose runs come back reordered or merged keeps the English the model gave it, instead of being translated again run by run (ADR-004, `docs/plans/2026-12-11-fallback-design.md`).
+  - **Mapping:** `Packer.assemble` writes the answer into the unit's runs in reading order: pieces stay in their own run where that is possible, and moved words join the longer run beside them. It costs no request.
+  - **Retry:** `Batch` gives a unit that lost words in a shared pack, or whose shared pack failed, a request of its own. Run by run is left for a unit whose own request gives no English.
+  - **Bench and log:** `Outcome` counts moved and retried units; `make bench` has a column for each and marks moved units ⇄.
+  - **Numbers** (`make bench`, same capture): Wikipedia 76.0 s → 47.8 s, run requests 98 → 0; the article 69.0 → 63.1 s, 10 → 0; the other two within noise. No runs untranslated before or after
+- **URL**: https://github.com/bhendo/oversetter/issues/12
+- **Notes**:
+  - **The issue's first idea only helps packed units:** the expensive ones were already alone in their request, and the model gives the same answer twice
+  - **The trade-off to review:** a link can hold a neighbour's word or end up empty until the page is switched back. Measured on 171 units of six pages outside the bench (a scratch probe, not committed): 15 of 1,436 worded runs without words, 6 of them links
+  - **Fixes #14 too:** moved words can end a unit in any run, so the separator now comes off the last words rather than the last run, which is #14's fix. Its regression test is in
+  - **Verified:** `make check`; before and after differ only in the former fallback units and #14's three; breaking each of 11 behaviours in `Packer` and `Batch` fails at least one test
+  - **Found, not fixed**, filed as #16: `content.js` gives each node back its Norwegian edge space, which can put a space before a comma: "September 1, 2001 , when". It happened before ("In 2022 , Torghatten" in the article), and two of the moved units on Wikipedia now show it. The rule covers every unit, so changing it needs its own measurement
+  - **Not done:** the app wasn't tried in Safari. Words that bleed between packed units are #13
+
 ### 2026-12-10 - #6: Measure other batching strategies, including the whole page at once
 
 - **Status**: Completed on branch `feature/6-batching-bench` (PR pending review)

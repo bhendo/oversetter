@@ -34,7 +34,7 @@ docs/project_notes/   # Project memory (see below)
 ## Key Architecture Decisions
 
 - **Translate in the extension's handler process** (ADR-001) — `background.js` relays batches with `sendNativeMessage`; `SafariWebExtensionHandler` translates through `Translator` directly. The containing app only reports extension status and downloads the languages, which needs SwiftUI's `.translationTask`
-- **One block per AttributedString request** (ADR-002) — a unit is a block's text nodes ("runs"), tagged with `RunKey` so each translated run maps back to its node. Short units are packed (≤12 per request, joined by `"; "`); reordered or missing runs fall back to run-by-run translation
+- **One block per AttributedString request** (ADR-002) — a unit is a block's text nodes ("runs"), tagged with `RunKey` so each translated run maps back to its node. Short units are packed (≤12 per request, joined by `"; "`); words that move across runs are written back in reading order, and a unit that loses words in a pack is retried alone (ADR-004)
 - **One serialized session** — `Translator` is an actor; batches run first come first served, since parallel sessions are no faster. The content script orders work viewport first, and `storage.session` caches translations across tabs
 - **activeTab only** — the toolbar button injects `content.js`; there are no host permissions
 

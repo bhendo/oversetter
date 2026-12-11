@@ -1,6 +1,6 @@
 // Batch: the loop Translator runs for each batch, with a fake model in place of the
-// TranslationSession. One request per pack, the runs mapped back, and run by run for
-// the units that did not map back.
+// TranslationSession. One request per pack, the runs mapped back, a request of its own
+// for a unit that lost words in a shared pack, and run by run when that gives nothing.
 
 import Foundation
 import Testing
@@ -76,9 +76,9 @@ private let long = unit(chars: Packer.Limits().shortUnit + 1)[0]
         #expect(outcome.requests == 3)
     }
 
-    /// V2 word order moved words across the link: unit 0 goes run by run, and unit 1
-    /// keeps the pack's translation.
-    @Test func aUnitWhoseRunsComeBackReorderedGoesRunByRun() async throws {
+    /// V2 word order moved words across the link. The English is all there, so it costs
+    /// no more requests.
+    @Test func aUnitWhoseRunsComeBackReorderedKeepsItsEnglish() async throws {
         let model = Model()
         model.answerPack = { _ in
             response([
@@ -87,25 +87,60 @@ private let long = unit(chars: Packer.Limits().shortUnit + 1)[0]
             ])
         }
         let outcome = try await model.translate([["Nå ", "kan det komme snø"], ["Sport"]])
-        #expect(model.runs == ["Nå ", "kan det komme snø"])
+        #expect(model.runs.isEmpty)
         #expect(
             outcome
                 == Batch.Outcome(
-                    translations: [["NÅ ", "KAN DET KOMME SNØ"], ["Sports"]], requests: 1,
-                    fallbacks: [0], runRequests: 2))
+                    translations: [["", "Snow could fall now"], ["Sports"]], requests: 1,
+                    moved: [0]))
     }
 
-    @Test func aResponseWithoutAttributedTextGoesRunByRun() async throws {
+    /// Unit 0 lost a run in the pack. It gets a request of its own, and unit 1 keeps the
+    /// pack's translation.
+    @Test func aUnitThatLostWordsInASharedPackIsRetriedAlone() async throws {
+        let model = Model()
+        model.answerPack = { source in
+            guard String(source.characters).contains(Packer.separator) else {
+                return Model.upperCased(source)
+            }
+            return response([("Read", tag(0, 0)), ("; ", nil), ("more Sports", tag(1, 0))])
+        }
+        let outcome = try await model.translate([["Les ", "mer"], ["Sport"]])
+        #expect(model.packs == ["Les mer; Sport", "Les mer"])
+        #expect(model.runs.isEmpty)
+        #expect(
+            outcome
+                == Batch.Outcome(
+                    translations: [["LES ", "MER"], ["more Sports"]], requests: 2, retried: [0]))
+    }
+
+    /// The same request would get the same answer: a unit that was alone isn't retried.
+    @Test func aLoneUnitWithoutAttributedTextGoesRunByRun() async throws {
         let model = Model()
         model.answerPack = { _ in nil }
         let outcome = try await model.translate([["Sport"]])
+        #expect(model.packs == ["Sport"])
         #expect(
             outcome
                 == Batch.Outcome(
                     translations: [["SPORT"]], requests: 1, fallbacks: [0], runRequests: 1))
     }
 
-    @Test func aFailedPackGoesRunByRunOnceFailedHasSeenTheError() async throws {
+    @Test func theUnitsOfAFailedPackAreRetriedAlone() async throws {
+        let model = Model()
+        model.answerPack = { source in
+            if String(source.characters).contains(Packer.separator) { throw Failure.pack }
+            return Model.upperCased(source)
+        }
+        let outcome = try await model.translate([["Les ", "mer"], ["Sport"]])
+        #expect(model.packs == ["Les mer; Sport", "Les mer", "Sport"])
+        #expect(
+            outcome
+                == Batch.Outcome(
+                    translations: [["LES ", "MER"], ["SPORT"]], requests: 3, retried: [0, 1]))
+    }
+
+    @Test func unitsThatFailAloneTooGoRunByRunOnceFailedHasSeenEveryError() async throws {
         let model = Model()
         model.answerPack = { _ in throw Failure.pack }
         var seen: [[Int]] = []
@@ -113,13 +148,13 @@ private let long = unit(chars: Packer.Limits().shortUnit + 1)[0]
             #expect(error as? Failure == .pack)
             seen.append(pack)
         }
-        #expect(seen == [[0, 1]])
+        #expect(seen == [[0, 1], [0], [1]])
         #expect(model.runs == ["Les ", "mer", "Sport"])
         #expect(
             outcome
                 == Batch.Outcome(
-                    translations: [["LES ", "MER"], ["SPORT"]], requests: 1, fallbacks: [0, 1],
-                    runRequests: 3))
+                    translations: [["LES ", "MER"], ["SPORT"]], requests: 3, retried: [0, 1],
+                    fallbacks: [0, 1], runRequests: 3))
     }
 
     /// Translator throws from `failed` when the languages are not set up.
