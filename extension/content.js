@@ -225,12 +225,11 @@
             if (!isOnPage(t)) return;
             const src = original.get(t);
             let value = translated[k] ?? src;
-            // Keep the node's own edge whitespace: it separates its words from the
-            // neighbouring nodes', and the model sometimes moves or drops it.
-            const lead = src.match(/^\s*/)[0];
-            const trail = src.match(/\s*$/)[0];
-            if (lead && !/^\s/.test(value)) value = lead + value;
-            if (trail && !/\s$/.test(value)) value += trail;
+            // addUnit trimmed the unit's outer edges, so their whitespace goes back.
+            // Spacing between its nodes is the translation's: "I 2022 " + "signerte X"
+            // is "In 2022" + ", X signed", and the Norwegian space would split it.
+            if (k === 0) value = src.match(/^\s*/)[0] + value.trimStart();
+            if (k === unit.nodes.length - 1) value = value.trimEnd() + src.match(/\s*$/)[0];
             applied.set(t, value);
             if (t.nodeType === Node.ATTRIBUTE_NODE) norwegianOf.set(value, src);
             if (t.nodeValue !== value) t.nodeValue = value;
