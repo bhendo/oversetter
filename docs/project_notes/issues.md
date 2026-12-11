@@ -2,6 +2,21 @@
 
 ## Entries
 
+### 2026-12-11 - #16: Don't put a space before punctuation when writing a translation back
+
+- **Status**: Completed on branch `bug/16-space-before-punctuation` (PR pending review)
+- **Description**: The spacing between a unit's nodes is now the translation's own.
+  - **`Batch`:** a run translated on its own gets its Norwegian's edge space back, since the model drops it there.
+  - **`content.js`:** restores only the whitespace around the whole unit, which `addUnit` trimmed. Nodes inside the unit are written as they come.
+  - **Bench:** `shown`, its copy of the old rule, is gone; the side-by-side joins the runs as they are
+- **URL**: https://github.com/bhendo/oversetter/issues/16
+- **Notes**:
+  - **Measured on every multi-run unit:** the bench's four pages plus seven others (three Wikipedia articles, snl.no, nav.no, regjeringen.no, forskning.no; captured with a temporary page list, not committed), 1,171 units in all. Both rules were applied to the same translations. They differ in 73 units, at 106 places, and the old rule's space was wrong at each: before "%", a comma, colon or period, or inside "timber-framed" and "1903–1907". None of them separated two words
+  - **More than the issue lists:** Norwegian writes "20 %", often with the space in a node of its own, so "20%" was the most common fix
+  - **Run by run with the real model:** no page needed it, so it was forced on snl.no by discarding every pack's answer. 93 of 99 runs with an edge space came back without it, and all were restored
+  - **Verified:** `make check`; breaking each of 8 behaviours in `apply` and `withEdgeSpace` fails at least one test
+  - **Not done:** the app wasn't tried in Safari
+
 ### 2026-12-11 - #18: Translate placeholder text in form fields
 
 - **Status**: Completed on branch `feature/18-translate-placeholders` (PR pending review)
