@@ -2,6 +2,17 @@
 
 ## Entries
 
+### 2026-12-11 - #20: Limit local Playwright runs to 2 workers
+
+- **Status**: Completed on branch `chore/20-limit-playwright-workers` (PR pending review)
+- **Description**: Extension test runs no longer make the Mac stutter. `playwright.config.js` uses 2 workers locally instead of Playwright's default (half the cores, 5 on the M4); CI keeps the default. `bench/playwright.config.js`, local only, goes from 12 to 2. `CLAUDE.md` says how to run the tests while iterating: the relevant ones with `-g`, one run at a time across worktrees, no higher `--workers`.
+  - **Numbers** (28 tests, one run each, different background load, so approximate): 5 workers 6.8 s, peak CPU 793% of 1000%, worst scheduling delay 70 ms; 2 workers 9.4 s, 551%, 25 ms; no tests running, about 3 ms
+- **URL**: https://github.com/bhendo/oversetter/issues/20
+- **Notes**:
+  - **The trade-off to review:** the bench had 12 workers so a page's three captures loaded side by side and saw the same news. With 2 they were at most 5 s apart in a check run, so a live page can now change between them
+  - **Overlapping runs are a rule, not enforced:** two worktrees running at once still use 4 workers
+  - **Verified:** `make check`; `make test-extension` reports "28 tests using 2 workers"; with `CI` set the config leaves `workers` undefined; `make bench-capture` passes on all four pages in 27 s
+
 ### 2026-12-11 - #12: Make the fallback for units that don't map back cheaper and better
 
 - **Status**: Completed on branch `feature/12-cheaper-fallback` (PR pending review)

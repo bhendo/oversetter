@@ -59,4 +59,4 @@ Measured on an M4, macOS 27.2.1 (see `docs/plans/2026-12-04-on-device-translatio
 - **Corpus and results stay out of git**: third-party text, and the repo is public. Live pages change, so a new capture gives different numbers; compare strategies within one sweep
 - **Debug build only**: the bench reaches Core's internal types with `@testable import OversetterCore`, which `-c release` refuses. The model's time dwarfs the loop's
 - **Timing**: steady within a sweep (±0.1 s), up to 6% drift between sweeps. A full sweep (8 strategies, 4 pages, ~37k characters) takes about 30 minutes; run nothing heavy alongside it
-- **Capture settings** (`bench/playwright.config.js`): `bypassCSP`, since real pages refuse the injected script otherwise, and 12 workers, so a page's three batchings load side by side and see the same news
+- **Capture settings** (`bench/playwright.config.js`): `bypassCSP`, since real pages refuse the injected script otherwise, and 2 workers, the local limit for every Playwright run (#20). A page's three batchings load seconds apart, not side by side, so a live page can change between them: capture again if their text differs

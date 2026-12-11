@@ -65,6 +65,12 @@ make bench-capture     # real pages in WebKit -> bench/corpus/ (network)
 make bench             # every batching strategy with the real model -> bench/results/ (Apple Intelligence)
 ```
 
+Playwright runs launch many WebKit processes, enough to make the Mac stutter. Locally:
+
+- While iterating, run only the relevant tests: `pnpm test -g "<part of the test's title>"`. The full suite is for the gate
+- One Playwright run at a time, across all worktrees: don't start one while another is going (`pgrep -fl "playwright.* test"` lists them)
+- Don't pass a higher `--workers`; the configs set 2
+
 Tests cover `content.js` and `background.js` (in WebKit, with Safari's extension APIs stubbed and a fake native handler), and `Packer` and the per-batch loop in `Batch` (with a fake model). `Translator`'s session handling is untested: it needs the Translation framework.
 
 <!-- dev-workflow:begin. /dev-workflow:adopt rewrites this block from the plugin, so change it there (github.com/bhendo/claude-plugins, plugins/dev-workflow). This project's own rules go in "Workflow Specifics" after the block. -->
