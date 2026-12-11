@@ -2,7 +2,8 @@
 	test test-extension test-swift \
 	lint lint-extension lint-swift \
 	format format-extension format-swift \
-	check check-extension check-swift
+	check check-extension check-swift \
+	bench bench-capture
 
 # xcode-select may point at the Command Line Tools, which have no xcodebuild.
 # CI sets DEVELOPER_DIR to its pinned Xcode; this default covers local use.
@@ -15,7 +16,7 @@ XCODEBUILD := xcodebuild -project $(PROJECT) -derivedDataPath $(DERIVED) -config
 # needs Develop > Allow Unsigned Extensions); the iOS build is not signed.
 ADHOC := CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
 SWIFT_FORMAT := xcrun swift-format
-SWIFT_SOURCES := Oversetter Package.swift tests/swift
+SWIFT_SOURCES := Oversetter Package.swift tests/swift bench/swift
 
 ## Setup — install all dependencies (run once after clone)
 setup:
@@ -70,6 +71,15 @@ check-extension: lint-extension test-extension
 	pnpm format:check
 
 check-swift: lint-swift test-swift build
+
+## Bench — batching strategies with the real model (#6). Local only: the capture
+## loads real pages, and the bench needs Apple Intelligence. See bench/swift/main.swift
+bench-capture:
+	pnpm exec playwright test --config bench/playwright.config.js
+
+# A debug build: the bench imports Core with @testable.
+bench:
+	xcrun swift run Bench $(ARGS)
 
 ## Clean — remove this checkout's build products
 clean:

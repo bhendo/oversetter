@@ -5,10 +5,10 @@
   "type": "module",
   "packageManager": "pnpm@12.26.0",
   "scripts": {
-    "lint": "eslint extension/ tests/ playwright.config.js",
+    "lint": "eslint extension/ tests/ bench/ playwright.config.js",
     "lint:fix": "pnpm lint --fix",
-    "format": "prettier --write extension/ tests/ playwright.config.js",
-    "format:check": "prettier --check extension/ tests/ playwright.config.js",
+    "format": "prettier --write extension/ tests/ bench/ playwright.config.js",
+    "format:check": "prettier --check extension/ tests/ bench/ playwright.config.js",
     "test": "playwright test"
   },
   "devDependencies": {
