@@ -13,8 +13,8 @@
 //    paragraph with inline links translates as one sentence and still maps back.
 //  - Parallel sessions are no faster; the system serializes them.
 //
-//  Packing units into requests, mapping the runs back and the run-by-run fallback
-//  are in Core/ (Batch.swift, Packer.swift); this file holds the session.
+//  Packing units into requests, mapping the runs back, the retries and the run-by-run
+//  fallback are in Core/ (Batch.swift, Packer.swift); this file holds the session.
 //
 
 import Foundation
@@ -88,7 +88,7 @@ actor Translator {
 
         let elapsed = ContinuousClock.now - start
         log.info(
-            "\(units.count, privacy: .public) units, \(outcome.requests, privacy: .public) requests, \(chars, privacy: .public) chars in \(elapsed, privacy: .public); \(outcome.fallbacks.count, privacy: .public) run-by-run fallbacks, \(outcome.untranslated, privacy: .public) runs untranslated"
+            "\(units.count, privacy: .public) units, \(outcome.requests, privacy: .public) requests, \(chars, privacy: .public) chars in \(elapsed, privacy: .public); \(outcome.moved.count, privacy: .public) with moved words, \(outcome.retried.count, privacy: .public) retried alone, \(outcome.fallbacks.count, privacy: .public) run-by-run fallbacks, \(outcome.untranslated, privacy: .public) runs untranslated"
         )
 
         let total = units.reduce(0) { $0 + $1.filter(Packer.hasWords).count }

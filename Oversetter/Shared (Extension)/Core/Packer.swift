@@ -78,53 +78,104 @@ enum Packer {
         return s
     }
 
-    struct Runs {
-        var text: [Int: String] = [:]
-        /// Units whose runs came back in a different order than they went in.
-        var reordered: Set<Int> = []
+    /// A stretch of a unit's English, and the run the model tagged it with: nil if the
+    /// tag was lost.
+    struct Piece: Equatable {
+        var run: Int?
+        var text: String
     }
 
-    /// The translated text of every tagged run, by tag.
-    static func runs(of text: AttributedString) -> Runs {
-        var out = Runs()
-        var lastRun: [Int: Int] = [:]
-        for run in text.runs {
-            guard let key = run[RunKey.self] else { continue }
-            let (u, r) = (RunKey.unit(of: key), RunKey.run(of: key))
-            if let prev = lastRun[u], r < prev { out.reordered.insert(u) }
-            lastRun[u] = r
-            out.text[key, default: ""] += String(text[run.range].characters)
-        }
-        return out
-    }
-
-    /// One string per run of unit `u`, or nil if the runs cannot go back into their
-    /// nodes: a run with words did not come back (merged into a neighbour), or the
-    /// model moved words across runs ("kan det komme" → "could … fall"), which would
-    /// read scrambled when written back in source order.
-    static func assemble(_ u: Int, _ unit: [String], _ runs: Runs) -> [String]? {
-        if runs.reordered.contains(u) { return nil }
-        let got = runs.text
-        var out: [String] = []
-        for (r, src) in unit.enumerated() {
-            if let t = got[RunKey.tag(unit: u, run: r)] {
-                out.append(t)
-            } else if hasWords(src) {
-                return nil
-            } else {
-                out.append("")  // punctuation or space the model moved into another run
-            }
-        }
-        // The pack separator sometimes ends up attached to the unit's last run.
-        if let last = out.indices.last, !(unit.last ?? "").hasSuffix(";") {
-            var t = out[last]
-            while t.last == " " { t.removeLast() }
-            if t.last == ";" {
-                t.removeLast()
-                out[last] = t
+    /// The English of each unit in `pack`, by unit, in the order it reads. Untagged
+    /// text is the separators between units and is dropped, unless the pack is one
+    /// unit: then it is that unit's own, and only its tag was lost.
+    static func pieces(of text: AttributedString, _ pack: [Int]) -> [Int: [Piece]] {
+        var out: [Int: [Piece]] = [:]
+        for (key, range) in text.runs[RunKey.self] {
+            let english = String(text[range].characters)
+            if let key {
+                out[RunKey.unit(of: key), default: []].append(
+                    Piece(run: RunKey.run(of: key), text: english))
+            } else if pack.count == 1 {
+                out[pack[0], default: []].append(Piece(run: nil, text: english))
             }
         }
         return out
+    }
+
+    struct Assembled: Equatable {
+        /// One string per run of the unit. Joined, they read as the model wrote them.
+        var runs: [String]
+        /// Some English is not in the run it translates, or a run with words got none.
+        /// On the page, a link may hold a neighbour's words or be empty.
+        var moved = false
+    }
+
+    /// The English for each run of `unit`, or nil if `pieces` may not be all of it:
+    /// nothing came back, or a run with words is missing from a request the unit
+    /// shared, so those words may be in a neighbour. `alone` says the unit had the
+    /// request to itself; a missing run's words were then merged into another run.
+    static func assemble(_ unit: [String], _ pieces: [Piece], alone: Bool) -> Assembled? {
+        if pieces.isEmpty { return nil }
+        let tags = pieces.map(\.run)
+        if !alone, unit.indices.contains(where: { hasWords(unit[$0]) && !tags.contains($0) }) {
+            return nil
+        }
+        let runs = places(for: pieces, in: unit)
+        var out = Assembled(runs: Array(repeating: "", count: unit.count))
+        for (piece, r) in zip(withoutSeparator(pieces, unit), runs) { out.runs[r] += piece.text }
+        out.moved = runs != tags || zip(unit, out.runs).contains { hasWords($0) && $1.isEmpty }
+        return out
+    }
+
+    /// `pieces` without the pack separator, which the model sometimes attaches to a
+    /// unit's last words. A semicolon the Norwegian ends with stays.
+    private static func withoutSeparator(_ pieces: [Piece], _ unit: [String]) -> [Piece] {
+        guard var last = pieces.last, unit.last?.hasSuffix(";") != true else { return pieces }
+        while last.text.last == " " { last.text.removeLast() }
+        guard last.text.popLast() == ";" else { return pieces }
+        return pieces.dropLast() + [last]
+    }
+
+    /// The run to write each piece into. The runs' nodes have a fixed order on the
+    /// page, and English word order can differ from it ("I 1805 skrev Evenstad" → "In
+    /// 1805, Evenstad wrote"), so for the English to read right, the runs it is written
+    /// into must never go back.
+    ///
+    /// The pieces that can stay in their own run do. Of the ways to choose them, the
+    /// best leaves English in the most runs with words, so that links keep theirs, and
+    /// then keeps the most characters in place. Every other piece, and one without a
+    /// tag, joins the run before or after it, whichever is longer in Norwegian: that is
+    /// likelier the sentence than a link in it.
+    private static func places(for pieces: [Piece], in unit: [String]) -> [Int] {
+        // For each tagged piece, the best choice that ends with it staying: how many runs
+        // with words and characters that keeps, and where in `choices` the piece that
+        // stays before it is.
+        typealias Choice = (piece: Int, run: Int, kept: (runs: Int, chars: Int), before: Int?)
+        var choices: [Choice] = []
+        for (i, piece) in pieces.enumerated() {
+            guard let r = piece.run else { continue }
+            let (words, chars) = (hasWords(unit[r]) ? 1 : 0, piece.text.count)
+            var best: Choice = (i, r, (words, chars), nil)
+            for (j, earlier) in choices.enumerated() where earlier.run <= r {
+                let runs = earlier.kept.runs + (earlier.run < r ? words : 0)
+                let kept = (runs, earlier.kept.chars + chars)
+                if best.kept < kept { best = (i, r, kept, j) }
+            }
+            choices.append(best)
+        }
+        var stays: [Choice] = []
+        var next = choices.max { $0.kept < $1.kept }
+        while let choice = next {
+            stays.insert(choice, at: 0)
+            next = choice.before.map { choices[$0] }
+        }
+
+        return pieces.indices.map { i in
+            // The staying pieces on either side. For a piece that stays, both are itself.
+            let near = [stays.last { $0.piece <= i }, stays.first { $0.piece >= i }]
+            let runs = stays.isEmpty ? Array(unit.indices) : near.compactMap { $0?.run }
+            return runs.max { unit[$0].count < unit[$1].count } ?? 0
+        }
     }
 
     static func hasWords(_ s: String) -> Bool {

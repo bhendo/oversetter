@@ -3,9 +3,10 @@
 //  Shared (Extension)/Core
 //
 //  Translates one batch of units: one request per pack (Packer), the translated runs
-//  mapped back to their units, and the units that did not map back translated run
-//  by run. The model is passed in, so Translator runs this with its session, the
-//  bench (bench/swift) with different pack limits, and the tests with a fake.
+//  mapped back to their units, a request of its own for a unit that lost words in a
+//  shared pack, and run by run for what is still missing. The model is passed in, so
+//  Translator runs this with its session, the bench (bench/swift) with different pack
+//  limits, and the tests with a fake.
 //
 
 import Foundation
@@ -14,10 +15,15 @@ enum Batch {
     struct Outcome: Equatable {
         /// One string per run of each unit, in the order the units came in.
         var translations: [[String]] = []
-        /// Requests made for packs.
+        /// Requests made for packs, and for units retried alone.
         var requests = 0
-        /// The units translated run by run, because their runs did not map back or
-        /// their pack's request failed.
+        /// The units whose English was fitted to their runs in reading order, because
+        /// the model moved words across runs or merged runs (Packer.Assembled.moved).
+        var moved: [Int] = []
+        /// The units that did not come back whole from a shared pack, or whose shared
+        /// pack failed, and got a request of their own.
+        var retried: [Int] = []
+        /// The units translated run by run, because their own request gave no English.
         var fallbacks: [Int] = []
         /// Requests made for single runs by those fallbacks.
         var runRequests = 0
@@ -26,10 +32,10 @@ enum Batch {
     }
 
     /// Translates `units`. `translatePack` translates one pack's source (nil if the
-    /// response has no attributed text) and `translateRun` one run. A pack whose
-    /// request throws falls back run by run after `failed` sees the error, unless
-    /// `failed` throws, which ends the batch with that error: the only error that
-    /// leaves the batch.
+    /// response has no attributed text) and `translateRun` one run. `failed` sees the
+    /// error of every pack request that throws, retries included, and its units are
+    /// then translated the next way down, unless `failed` throws, which ends the batch
+    /// with that error: the only error that leaves the batch.
     static func translate<Failure: Error>(
         _ units: [[String]],
         limits: Packer.Limits = Packer.Limits(),
@@ -38,25 +44,36 @@ enum Batch {
         failed: (_ pack: [Int], any Error) async throws(Failure) -> Void
     ) async throws(Failure) -> Outcome {
         var outcome = Outcome()
-        var out: [[String]?] = Array(repeating: nil, count: units.count)
-        for pack in Packer.pack(units, limits) {
+        var out: [Packer.Assembled?] = Array(repeating: nil, count: units.count)
+        var packs = Packer.pack(units, limits)[...]
+        while let pack = packs.popFirst() {
+            let alone = pack.count == 1
             outcome.requests += 1
             do {
-                guard let text = try await translatePack(Packer.source(pack, units)) else {
-                    continue
+                if let text = try await translatePack(Packer.source(pack, units)) {
+                    let pieces = Packer.pieces(of: text, pack)
+                    for u in pack {
+                        out[u] = Packer.assemble(units[u], pieces[u] ?? [], alone: alone)
+                    }
                 }
-                let runs = Packer.runs(of: text)
-                for u in pack { out[u] = Packer.assemble(u, units[u], runs) }
             } catch {
                 try await failed(pack, error)
             }
+            // The model gives the same answer to the same request, so only a unit that
+            // shared one can do better alone.
+            if !alone {
+                let missing = pack.filter { out[$0] == nil }
+                outcome.retried += missing
+                packs += missing.map { [$0] }
+            }
         }
 
-        // A unit that mapped back keeps its pack's translation. One that did not (or
-        // whose pack failed) has its runs translated on their own.
-        for (u, mapped) in out.enumerated() {
-            if let mapped {
-                outcome.translations.append(mapped)
+        // What is still missing has its runs translated on their own, each without its
+        // sentence.
+        for (u, assembled) in out.enumerated() {
+            if let assembled {
+                if assembled.moved { outcome.moved.append(u) }
+                outcome.translations.append(assembled.runs)
                 continue
             }
             outcome.fallbacks.append(u)

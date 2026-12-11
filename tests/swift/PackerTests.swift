@@ -97,76 +97,172 @@ private let shipping = Packer.Limits()
     }
 }
 
-@Suite struct Runs {
-    @Test func collectsTheTextOfEachTaggedRun() {
-        let runs = Packer.runs(
-            of: response([
-                ("Read ", tag(0, 0)), ("more", tag(0, 1)), ("; ", nil), ("Sports", tag(1, 0)),
-            ]))
-        #expect(runs.text == [tag(0, 0): "Read ", tag(0, 1): "more", tag(1, 0): "Sports"])
-        #expect(runs.reordered.isEmpty)
+@Suite struct Pieces {
+    @Test func eachUnitsEnglishInTheOrderItReads() {
+        let text = response([
+            ("Snow ", tag(0, 2)), ("could fall", tag(0, 1)), (" now", tag(0, 0)), ("; ", nil),
+            ("Sports", tag(1, 0)),
+        ])
+        #expect(
+            Packer.pieces(of: text, [0, 1]) == [
+                0: pieces([("Snow ", 2), ("could fall", 1), (" now", 0)]),
+                1: pieces([("Sports", 0)]),
+            ])
     }
 
-    @Test func joinsTheTextOfARunTheModelSplit() {
-        let runs = Packer.runs(of: response([("Read", tag(0, 0)), (" ", nil), ("on", tag(0, 0))]))
-        #expect(runs.text == [tag(0, 0): "Readon"])
-    }
-
-    /// "Nå kan det komme snø" with "kan det komme" as a link: English word order puts
-    /// the link's words after the subject, so run 1 comes back before run 0.
-    @Test func flagsAUnitWhoseRunsComeBackOutOfOrder() {
-        let runs = Packer.runs(
-            of: response([
-                ("Snow ", tag(0, 2)), ("could fall", tag(0, 1)), (" now", tag(0, 0)),
-                ("; ", nil), ("Sports", tag(1, 0)),
-            ]))
-        #expect(runs.reordered == [0])
-    }
-
-    @Test func unitsMayComeBackInAnyOrder() {
-        let runs = Packer.runs(
-            of: response([("Sports", tag(1, 0)), ("; ", nil), ("News", tag(0, 0))]))
-        #expect(runs.reordered.isEmpty)
+    @Test func untaggedTextIsTheUnitsOwnWhenItIsAlone() {
+        let text = response([("Read", tag(3, 0)), (" the", nil), (" case", tag(3, 1))])
+        #expect(
+            Packer.pieces(of: text, [3]) == [3: pieces([("Read", 0), (" the", nil), (" case", 1)])])
     }
 }
 
+/// A unit's English: text pieces, each with the run it was tagged with, or nil.
+private func pieces(_ pieces: [(String, Int?)]) -> [Packer.Piece] {
+    pieces.map { Packer.Piece(run: $0.1, text: $0.0) }
+}
+
 @Suite struct Assemble {
-    @Test func oneStringPerRunInSourceOrder() {
-        let runs = Packer.runs(
-            of: response([("Read ", tag(3, 0)), ("more", tag(3, 1)), (".", tag(3, 2))]))
-        #expect(Packer.assemble(3, ["Les ", "mer", "."], runs) == ["Read ", "more", "."])
+    private func assemble(
+        _ unit: [String], _ english: [(String, Int?)], alone: Bool = true
+    ) -> Packer.Assembled? {
+        Packer.assemble(unit, pieces(english), alone: alone)
     }
 
-    @Test func nilWhenTheRunsWereReordered() {
-        let runs = Packer.runs(of: response([("could fall", tag(0, 1)), (" now", tag(0, 0))]))
-        #expect(Packer.assemble(0, ["Nå ", "kan det komme"], runs) == nil)
+    @Test(arguments: [true, false])
+    func oneStringPerRun(alone: Bool) {
+        let out = assemble(
+            ["Les ", "mer", "."], [("Read ", 0), ("more", 1), (".", 2)], alone: alone)
+        #expect(out == Packer.Assembled(runs: ["Read ", "more", "."]))
     }
 
-    /// The model merged a worded run into its neighbour: no node to put it in.
-    @Test func nilWhenARunWithWordsIsMissing() {
-        let runs = Packer.runs(of: response([("Read more", tag(0, 0))]))
-        #expect(Packer.assemble(0, ["Les ", "mer"], runs) == nil)
+    /// From Wikipedia's Brunost: the verb comes back after the link it stood before. It
+    /// joins the text after the link, not the link.
+    @Test(arguments: [true, false])
+    func movedWordsGoWhereTheEnglishReadsRight(alone: Bool) {
+        let out = assemble(
+            ["I ", "1805", " skrev ", "Ole Olsen Evenstad", " sitt ostemanuskript"],
+            [
+                ("In ", 0), ("1805, ", 1), ("Ole Olsen Evenstad ", 3), ("wrote ", 2),
+                ("his cheese manuscript", 4),
+            ], alone: alone)
+        #expect(
+            out
+                == Packer.Assembled(
+                    runs: [
+                        "In ", "1805, ", "", "Ole Olsen Evenstad ", "wrote his cheese manuscript",
+                    ],
+                    moved: true))
     }
 
-    @Test func emptyStringForAMissingRunWithoutWords() {
-        let runs = Packer.runs(of: response([("Read more.", tag(0, 0))]))
-        #expect(Packer.assemble(0, ["Les mer", "."], runs) == ["Read more.", ""])
+    /// The model put the hyphen, which belongs to the text after the link, inside it.
+    @Test func wordsInsideALinkJoinIt() {
+        let out = assemble(
+            ["store ", "millionbøter", " for rederiet"],
+            [("major ", 0), ("million", 1), ("-", 2), ("dollar fines ", 1), ("for the line", 2)])
+        #expect(out?.runs == ["major ", "million-dollar fines ", "for the line"])
+        #expect(out?.moved == true)
+    }
+
+    /// Keeping the opening in place would keep more characters, and empty both links.
+    @Test func linksKeepTheirWordsBeforeLongerTextKeepsItsPlace() {
+        let out = assemble(
+            ["Med på denne ekspedisjonen var ", "Wisting", " og ", "Hanssen"],
+            [
+                ("Wisting ", 1), ("and ", 2), ("Hanssen ", 3),
+                ("were on this expedition with him", 0),
+            ])
+        #expect(
+            out?.runs == ["", "Wisting ", "and ", "Hanssen were on this expedition with him"])
+    }
+
+    /// Either piece of run 0 could stay. The long one does, and the link keeps its place.
+    @Test func mostOfARunStaysWhenTheModelSplitsIt() {
+        let out = assemble(
+            ["Det skal legges ut et referat i systemet «", "eInnsyn", "»."],
+            [
+                ("A report will be published in the “", 0), ("eInnsyn", 1), ("” ", 2),
+                ("system", 0), (".", 2),
+            ])
+        #expect(out?.runs == ["A report will be published in the “", "eInnsyn", "” system."])
+    }
+
+    /// Whatever order the runs come back in, some split and others missing, the page
+    /// reads what the model wrote.
+    @Test func readsAsTheModelWroteItInAnyOrder() {
+        let unit = ["Nå ", "kan", " det komme ", "snø"]
+        let english = ["now ", "could ", "there be ", "snow "]
+        var orders: [[Int]] = [[]]
+        for _ in unit { orders = orders.flatMap { o in unit.indices.map { o + [$0] } } }
+        for order in orders {
+            let out = assemble(unit, order.map { (english[$0], $0) })
+            #expect(out?.runs.joined() == order.map { english[$0] }.joined())
+            #expect(out?.moved == (order != [0, 1, 2, 3]))
+        }
+    }
+
+    /// The model merged a worded run into its neighbour. In a request of its own, the
+    /// unit's English is all there.
+    @Test func aMissingRunIsEmptyWhenTheUnitWasAlone() {
+        let out = assemble(["Les ", "mer"], [("Read more", 0)])
+        #expect(out == Packer.Assembled(runs: ["Read more", ""], moved: true))
+    }
+
+    /// In a shared one, the words may have gone to another unit.
+    @Test func nilWhenARunWithWordsIsMissingFromASharedRequest() {
+        #expect(assemble(["Les ", "mer"], [("Read more", 0)], alone: false) == nil)
+    }
+
+    @Test(arguments: [true, false])
+    func emptyStringForAMissingRunWithoutWords(alone: Bool) {
+        let out = assemble(["Les mer", "."], [("Read more.", 0)], alone: alone)
+        #expect(out == Packer.Assembled(runs: ["Read more.", ""]))
+    }
+
+    @Test(arguments: [true, false])
+    func nilWhenNothingCameBack(alone: Bool) {
+        #expect(assemble(["Sport"], [], alone: alone) == nil)
+    }
+
+    @Test func textWithoutATagJoinsTheLongerRunBesideIt() {
+        let out = assemble(
+            ["Les hele saken i ", "Nordlys", " i dag"],
+            [("Read the whole story ", 0), ("in ", nil), ("Nordlys", 1), (" today", 2)])
+        #expect(out?.runs == ["Read the whole story in ", "Nordlys", " today"])
+        #expect(out?.moved == true)
+    }
+
+    @Test func textGoesInTheLongestRunWhenEveryTagIsLost() {
+        let out = assemble(["Les ", "hele saken", " nå"], [("Read the whole story now", nil)])
+        #expect(out?.runs == ["", "Read the whole story now", ""])
     }
 
     @Test(arguments: ["Privacy;", "Privacy; ", "Privacy;  "])
     func stripsASeparatorTheModelLeftOnTheLastRun(translated: String) {
-        let runs = Packer.runs(of: response([(translated, tag(0, 0))]))
-        #expect(Packer.assemble(0, ["Personvern"], runs) == ["Privacy"])
+        #expect(assemble(["Personvern"], [(translated, 0)], alone: false)?.runs == ["Privacy"])
+    }
+
+    /// #14: the model folded the final period into the link, and the separator with it.
+    @Test func stripsASeparatorLeftBeforeAnEmptyLastRun() {
+        let out = assemble(
+            ["Siden ble gjengitt med ", "Parsoid", "."],
+            [("The page was reproduced with ", 0), ("Parsoid.; ", 1)], alone: false)
+        #expect(out?.runs == ["The page was reproduced with ", "Parsoid.", ""])
+    }
+
+    @Test func stripsASeparatorLeftOnMovedWords() {
+        let out = assemble(
+            ["Nå ", "kan det komme snø"], [("Snow could fall ", 1), ("now; ", 0)], alone: false)
+        #expect(out?.runs == ["", "Snow could fall now"])
     }
 
     @Test func keepsASemicolonTheSourceEndsWith() {
-        let runs = Packer.runs(of: response([("Note;", tag(0, 0))]))
-        #expect(Packer.assemble(0, ["Merk;"], runs) == ["Note;"])
+        #expect(assemble(["Merk;"], [("Note;", 0)])?.runs == ["Note;"])
     }
 
     @Test func leavesSemicolonsOnEarlierRuns() {
-        let runs = Packer.runs(of: response([("First; ", tag(0, 0)), ("then", tag(0, 1))]))
-        #expect(Packer.assemble(0, ["Først; ", "så"], runs) == ["First; ", "then"])
+        let out = assemble(["Først; ", "så"], [("First; ", 0), ("then", 1)])
+        #expect(out?.runs == ["First; ", "then"])
     }
 }
 
