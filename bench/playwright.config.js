@@ -5,9 +5,11 @@ import { defineConfig, devices } from "@playwright/test";
 export default defineConfig({
     testDir: ".",
     testMatch: "capture.spec.js",
-    // A page's batchings load side by side, so they see the same news.
+    // A page's batchings load together or one right after another, so they see
+    // nearly the same news. Two at a time, like the extension tests: more make
+    // the Mac stutter.
     fullyParallel: true,
-    workers: 12,
+    workers: 2,
     timeout: 120_000,
     reporter: "list",
     outputDir: "../test-results/bench",
