@@ -6,4 +6,9 @@ Entry format: `### YYYY-MM-DD - <what went wrong> (#issue)`, then **Issue**, **R
 
 ## Entries
 
-None yet.
+### 2026-12-11 - A stray "; " after a link and a period (#14)
+
+- **Issue**: References on Wikipedia that end in a link and a period showed "Wayback Machine.; "
+- **Root Cause**: `Packer.assemble` stripped the pack separator from the unit's last run. The model folds a final "." into the link before it and attaches the separator there, so the last run came back empty and the separator stayed on the run before it
+- **Solution**: The separator comes off the unit's last words in the order the English reads, whichever run they are in. Found and fixed with #12, whose moved words can also end a unit in an earlier run
+- **Prevention**: Regression test `stripsASeparatorLeftBeforeAnEmptyLastRun`. Don't assume the last run holds the end of the English: the model merges and moves runs
