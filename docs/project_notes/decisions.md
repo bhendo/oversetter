@@ -2,6 +2,26 @@
 
 ## Entries
 
+### ADR-004: Keep the model's English when words move across runs (2026-12-11)
+
+**Context:**
+
+- ADR-002 translated a unit again run by run when its runs came back reordered or with a worded run missing. On link-dense pages that took a third of the time and gave the worst English: each link was translated without its sentence ("TINE" → "thaw")
+- The discarded answer was complete and read well. The units that cost the most were already alone in their request, and the model is deterministic, so asking again alone gives the same runs (#12, `docs/plans/2026-12-11-fallback-design.md`)
+
+**Decision:**
+
+- `Packer.assemble` writes the answer into the unit's runs in reading order. The pieces that stay in their own run are the ones that leave English in the most worded runs, then keep the most characters in place; every other piece joins the run beside it that is longer in Norwegian
+- A unit missing a worded run is accepted if it was alone in its request: the words were merged into another run. In a shared pack they may be in a neighbour, so `Batch` retries the unit alone
+- Run by run is only for a unit whose own request fails or has no attributed text
+- This replaces the fallback rule in ADR-002; the rest of it stands
+
+**Consequences:**
+
+- Wikipedia's Brunost: 76 s → 48 s, with no run requests instead of 98
+- The English always reads as the model wrote it, but a link can hold a neighbour's word, or be empty until the page is switched back to Norwegian. On 171 link-dense units of six other pages, 15 of 1,436 worded runs ended up without words, 6 of them links
+- `Packer` doesn't know which runs are links: it goes by length. Telling it would need `content.js` to send more than text
+
 ### ADR-003: Merge pull requests with merge commits; main only changes through PRs (2026-12-09)
 
 **Context:**
@@ -38,7 +58,7 @@
 
 - A unit is one block's text nodes in order ("runs"). `Packer` (`Oversetter/Shared (Extension)/Translator.swift`) tags each run with `RunKey` (`unit << 16 | run`) and sends one `translate(_:)` per pack
 - Units up to 80 characters are packed together, up to 12 units or 300 characters per request, joined by `"; "`. Longer units go alone
-- A unit whose runs come back reordered (V2 word order moves words across runs) or with a worded run missing falls back to translating run by run
+- A unit whose runs come back reordered (V2 word order moves words across runs) or with a worded run missing falls back to translating run by run (replaced by ADR-004)
 - `Translator` is an actor holding one `.highFidelity` session; batches run one at a time, first come first served, since parallel sessions are no faster
 
 **Consequences:**
