@@ -187,4 +187,25 @@ private let long = unit(chars: Packer.Limits().shortUnit + 1)[0]
                     translations: [["LES MER", " – ", "saken"]], requests: 1, fallbacks: [0],
                     runRequests: 2, untranslated: 1))
     }
+
+    /// On its own, a run comes back without the space that separates it from the runs
+    /// beside it. The content script doesn't put it back (#16).
+    @Test func runByRunKeepsTheSpaceAtEachRunsEdges() async throws {
+        let model = Model()
+        model.answerPack = { _ in nil }
+        model.answerRun = { $0.trimmingCharacters(in: .whitespaces).uppercased() }
+        let outcome = try await model.translate([["Les ", "mer", " om ", "saken", "."]])
+        #expect(outcome.translations == [["LES ", "MER", " OM ", "SAKEN", "."]])
+    }
+
+    /// Only a run translated on its own gets its Norwegian's space. In a whole unit it
+    /// could end up before a comma: "In 2022 , Torghatten signed" (#16).
+    @Test func aWholeUnitKeepsTheModelsSpacing() async throws {
+        let model = Model()
+        model.answerPack = { _ in
+            response([("In 2022", tag(0, 0)), (", Torghatten signed ", tag(0, 1))])
+        }
+        let outcome = try await model.translate([["I 2022 ", "signerte Torghatten"]])
+        #expect(outcome.translations == [["In 2022", ", Torghatten signed "]])
+    }
 }

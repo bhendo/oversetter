@@ -13,7 +13,8 @@ import Foundation
 
 enum Batch {
     struct Outcome: Equatable {
-        /// One string per run of each unit, in the order the units came in.
+        /// One string per run of each unit, in the order the units came in. A unit's
+        /// strings join into its English, spaces included.
         var translations: [[String]] = []
         /// Requests made for packs, and for units retried alone.
         var requests = 0
@@ -69,7 +70,7 @@ enum Batch {
         }
 
         // What is still missing has its runs translated on their own, each without its
-        // sentence.
+        // sentence. The model then drops the space at a run's edges, so it is put back.
         for (u, assembled) in out.enumerated() {
             if let assembled {
                 if assembled.moved { outcome.moved.append(u) }
@@ -85,7 +86,7 @@ enum Batch {
                 }
                 outcome.runRequests += 1
                 if let t = try? await translateRun(src) {
-                    runs.append(t)
+                    runs.append(withEdgeSpace(of: src, t))
                 } else {
                     outcome.untranslated += 1
                     runs.append(src)
@@ -94,5 +95,12 @@ enum Batch {
             outcome.translations.append(runs)
         }
         return outcome
+    }
+
+    /// `english` with its edge space replaced by `run`'s.
+    private static func withEdgeSpace(of run: String, _ english: String) -> String {
+        let lead = run.prefix(while: \.isWhitespace)
+        let trail = run.reversed().prefix(while: \.isWhitespace).reversed()
+        return lead + english.trimmingCharacters(in: .whitespacesAndNewlines) + String(trail)
     }
 }

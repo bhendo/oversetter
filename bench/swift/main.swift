@@ -200,34 +200,19 @@ func table(_ page: PageResult) -> String {
     return md + "\n"
 }
 
-/// A unit's English with each run keeping its source's leading and trailing space,
-/// which the model may have dropped, as content.js keeps them when it writes the
-/// runs into their nodes. Without it, runs that are separate words read glued.
-func shown(_ unit: [String], _ english: [String]) -> String {
-    zip(unit, english).map { src, value in
-        var value = value
-        if src.first?.isWhitespace == true && value.first?.isWhitespace != true {
-            value = " " + value
-        }
-        if src.last?.isWhitespace == true && value.last?.isWhitespace != true { value += " " }
-        return value
-    }.joined()
-}
-
 /// The units the strategies translated differently, each with every distinct
 /// English and the strategies that gave it.
 func sideBySide(_ page: PageResult) -> String {
     var md = "# \(page.page): units the strategies translated differently\n\n"
-    md += "\(page.url), captured \(page.captured). Each run keeps its Norwegian's edge "
-    md += "spaces, as on the page; ⇄ marks a unit whose words moved across its runs, and "
-    md += "⟲ one translated run by run.\n\n"
+    md += "\(page.url), captured \(page.captured). ⇄ marks a unit whose words moved "
+    md += "across its runs, and ⟲ one translated run by run.\n\n"
     var differing = 0
     for (i, unit) in page.units.enumerated() {
         let k = key(unit)
         var byEnglish: [(String, [String])] = []
         for s in page.strategies {
             let r = s.runs[0]
-            var text = r.english[k].map { shown(unit, $0) } ?? "(not in this capture)"
+            var text = r.english[k]?.joined() ?? "(not in this capture)"
             if r.moved.contains(k) { text += " ⇄" }
             if r.fallbacks.contains(k) { text += " ⟲" }
             if let same = byEnglish.firstIndex(where: { $0.0 == text }) {

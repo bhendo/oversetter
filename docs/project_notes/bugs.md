@@ -6,6 +6,13 @@ Entry format: `### YYYY-MM-DD - <what went wrong> (#issue)`, then **Issue**, **R
 
 ## Entries
 
+### 2026-12-11 - Spaces before punctuation in the translation (#16)
+
+- **Issue**: "In 2022 , Torghatten", "Ancona , Italy", "20 %.", "timber- framed"
+- **Root Cause**: `content.js` gave each node back the space its Norwegian text had at its edges. English punctuation and word order put the space elsewhere, and a unit translated as a whole comes back with its spacing already right. The rule was only needed for runs translated on their own, which lose their edge space
+- **Solution**: `Batch` restores a run's edge space where it translates runs on their own, and `content.js` restores only the whitespace around the whole unit, which it trimmed itself
+- **Prevention**: Tests on both sides: `content.spec.js` ("the space between nodes is the translation's"), `runByRunKeepsTheSpaceAtEachRunsEdges` and `aWholeUnitKeepsTheModelsSpacing`. Correct the model's output where it goes wrong, not for every unit at the end
+
 ### 2026-12-11 - A stray "; " after a link and a period (#14)
 
 - **Issue**: References on Wikipedia that end in a link and a period showed "Wayback Machine.; "

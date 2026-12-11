@@ -378,16 +378,34 @@ test.describe("batching", () => {
 });
 
 test.describe("writing translations back", () => {
-    test("each node keeps its edge whitespace when the model drops it", async ({
+    // #16: the space after "2022" would end up before the comma.
+    test("the space between nodes is the translation's, not the Norwegian's", async ({
         page,
         oversetter,
     }) => {
-        oversetter.translateWith((runs) => runs.map((run) => run.trim().toUpperCase()));
-        await oversetter.open(`<p>Les <a href="#">mer</a> om saken.</p>`);
+        oversetter.translateWith(() => ["In 2022", ", Torghatten signed ", "a contract."]);
+        await oversetter.open(`<p>I 2022 <a href="#">signerte Torghatten</a> en kontrakt.</p>`);
         await oversetter.click();
         await oversetter.settled();
 
-        expect(await page.locator("p").innerHTML()).toBe('LES <a href="#">MER</a> OM SAKEN.');
+        expect(await page.locator("p").innerHTML()).toBe(
+            'In 2022<a href="#">, Torghatten signed </a>a contract.'
+        );
+    });
+
+    // Units are sent without the whitespace around them, so it has to be put back.
+    test("a unit keeps the whitespace around it, whatever the translation's edges", async ({
+        page,
+        oversetter,
+    }) => {
+        oversetter.translateWith((runs) => runs.map((run) => ` ${run.toUpperCase()} `));
+        await oversetter.open(`<p>Kjør <code>make</code> først, (<code>test</code>) så</p>`);
+        await oversetter.click();
+        await oversetter.settled();
+
+        expect(await page.locator("p").innerHTML()).toBe(
+            "KJØR <code>make</code> FØRST, (<code>test</code>) SÅ"
+        );
     });
 
     test("a run missing from the answer keeps its Norwegian", async ({ page, oversetter }) => {
