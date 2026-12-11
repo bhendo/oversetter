@@ -7,11 +7,12 @@ import Testing
 
 @testable import OversetterCore
 
-/// The RunKey value of run `r` of unit `u`.
-private func tag(_ u: Int, _ r: Int) -> Int { u << 16 | r }
+/// The RunKey value of run `r` of unit `u`. Also used by BatchTests.
+func tag(_ u: Int, _ r: Int) -> Int { RunKey.tag(unit: u, run: r) }
 
 /// A model response: text pieces, each with the run tag it kept, or nil for untagged text.
-private func response(_ pieces: [(String, Int?)]) -> AttributedString {
+/// Also used by BatchTests.
+func response(_ pieces: [(String, Int?)]) -> AttributedString {
     var s = AttributedString()
     for (text, key) in pieces {
         var piece = AttributedString(text)
@@ -21,8 +22,11 @@ private func response(_ pieces: [(String, Int?)]) -> AttributedString {
     return s
 }
 
-/// A unit of `n` characters in one run.
-private func unit(chars n: Int) -> [String] { [String(repeating: "a", count: n)] }
+/// A unit of `n` characters in one run. Also used by BatchTests.
+func unit(chars n: Int) -> [String] { [String(repeating: "a", count: n)] }
+
+/// The limits the extension ships with.
+private let shipping = Packer.Limits()
 
 @Suite struct Pack {
     @Test func packsShortUnitsIntoOneRequest() {
@@ -34,33 +38,46 @@ private func unit(chars n: Int) -> [String] { [String(repeating: "a", count: n)]
     }
 
     @Test func aLongUnitGoesAlone() {
-        let units = [unit(chars: Packer.shortUnit), unit(chars: Packer.shortUnit + 1)]
+        let units = [unit(chars: shipping.shortUnit), unit(chars: shipping.shortUnit + 1)]
         #expect(Packer.pack(units) == [[1], [0]])
     }
 
     @Test func countsTheCharactersOfEveryRun() {
-        let half = String(repeating: "a", count: Packer.shortUnit / 2)
+        let half = String(repeating: "a", count: shipping.shortUnit / 2)
         let units = [["Les ", half, " om ", half], ["Sport"]]
         #expect(Packer.pack(units) == [[0], [1]])
     }
 
     /// The short units on either side of a long one still share a request.
     @Test func aLongUnitDoesNotSplitTheShortOnesAroundIt() {
-        let units = [["Forsiden"], unit(chars: Packer.shortUnit + 1), ["Sport"]]
+        let units = [["Forsiden"], unit(chars: shipping.shortUnit + 1), ["Sport"]]
         #expect(Packer.pack(units) == [[1], [0, 2]])
     }
 
     @Test func atMostPackUnitsPerRequest() {
-        let units = (0..<(2 * Packer.packUnits + 1)).map { ["Meny \($0)"] }
+        let units = (0..<(2 * shipping.packUnits + 1)).map { ["Meny \($0)"] }
         let packs = Packer.pack(units)
-        #expect(packs.map(\.count) == [Packer.packUnits, Packer.packUnits, 1])
+        #expect(packs.map(\.count) == [shipping.packUnits, shipping.packUnits, 1])
         #expect(packs.flatMap { $0 } == Array(units.indices))
     }
 
     @Test func atMostPackCharsPerRequest() {
-        let n = Packer.packChars / 5
+        let n = shipping.packChars / 5
         let units = Array(repeating: unit(chars: n), count: 5) + [["Sport"]]
         #expect(Packer.pack(units) == [[0, 1, 2, 3, 4], [5]])
+    }
+
+    @Test func followsTheLimitsItIsGiven() {
+        let limits = Packer.Limits(shortUnit: 5, packChars: 8, packUnits: 2)
+        let units = [["Nyheter"], ["Sport"], ["Vær"], ["Kultur"], ["Meny"], ["Tv"], ["Ja"]]
+        // Over 5 characters, alone: Nyheter, Kultur. Meny would take Sport + Vær past 8
+        // characters; Ja would make Meny + Tv 3 units.
+        #expect(Packer.pack(units, limits) == [[0], [3], [1, 2], [4, 5], [6]])
+    }
+
+    @Test func noLimitsPacksEveryUnitIntoOneRequest() {
+        let units = [["Forsiden"], unit(chars: 10 * shipping.packChars), ["Sport"]]
+        #expect(Packer.pack(units, .none) == [[0, 1, 2]])
     }
 }
 
@@ -74,7 +91,7 @@ private func unit(chars n: Int) -> [String] { [String(repeating: "a", count: n)]
     }
 
     @Test func tagsWithTheUnitsIndexInTheBatchNotInThePack() {
-        let units = [["Forsiden"], unit(chars: Packer.shortUnit + 1), ["Sport"]]
+        let units = [["Forsiden"], unit(chars: shipping.shortUnit + 1), ["Sport"]]
         let s = Packer.source([0, 2], units)
         #expect(s.runs.map { $0[RunKey.self] } == [tag(0, 0), nil, tag(2, 0)])
     }
@@ -163,28 +180,4 @@ private func unit(chars n: Int) -> [String] { [String(repeating: "a", count: n)]
     func onlyPunctuationOrSpace(text: String) {
         #expect(!Packer.hasWords(text))
     }
-}
-
-/// pack → source → model → runs → assemble, as Translator.run uses them, with a model
-/// that translates each run in place and keeps its tag.
-@Test func roundTrip() {
-    let english = ["Les ": "Read ", "mer": "more", " om ": " about ", "saken": "the case"]
-    let units = [["Les ", "mer", " om ", "saken", "."], ["Personvern"], unit(chars: 100)]
-    var out: [[String]?] = Array(repeating: nil, count: units.count)
-    for pack in Packer.pack(units) {
-        let source = Packer.source(pack, units)
-        var translated = AttributedString()
-        for run in source.runs {
-            let text = String(source[run.range].characters)
-            let words = run[RunKey.self] == nil ? text : english[text] ?? text.uppercased()
-            translated += AttributedString(words, attributes: run.attributes)
-        }
-        let runs = Packer.runs(of: translated)
-        for u in pack { out[u] = Packer.assemble(u, units[u], runs) }
-    }
-    #expect(
-        out == [
-            ["Read ", "more", " about ", "the case", "."], ["PERSONVERN"],
-            [String(repeating: "A", count: 100)],
-        ])
 }

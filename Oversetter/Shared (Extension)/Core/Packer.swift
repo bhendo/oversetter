@@ -2,10 +2,11 @@
 //  Packer.swift
 //  Shared (Extension)/Core
 //
-//  The pure half of Translator: packs units into AttributedString requests, tags each
-//  run so it can be found in the translation, and maps the translated runs back to
-//  their units. Core/ is Foundation only, so the root Package.swift also compiles it,
-//  for the tests in tests/swift, without the Translation framework.
+//  Packs units into AttributedString requests, tags each run so it can be found in
+//  the translation, and maps the translated runs back to their units. Batch.swift
+//  runs these steps for one batch. Core/ is Foundation only, so the root
+//  Package.swift also compiles it, outside the Xcode project, for the tests in
+//  tests/swift and the bench in bench/swift.
 //
 
 import Foundation
@@ -14,30 +15,45 @@ import Foundation
 enum RunKey: AttributedStringKey {
     typealias Value = Int
     static let name = "com.bhendo.oversetter.run"
+
+    static func tag(unit u: Int, run r: Int) -> Int { u << 16 | r }
+    static func unit(of tag: Int) -> Int { tag >> 16 }
+    static func run(of tag: Int) -> Int { tag & 0xFFFF }
 }
 
 enum Packer {
-    /// Units up to this many characters are packed together. Longer ones are
-    /// usually several sentences already and go alone.
-    static let shortUnit = 80
-    static let packChars = 300
-    static let packUnits = 12
+    /// How many units go in one request. The defaults are what the extension ships.
+    struct Limits: Codable, Sendable {
+        /// Units up to this many characters are packed together. Longer ones are
+        /// usually several sentences already and go alone.
+        var shortUnit = 80
+        /// The most characters one pack holds, counting its units' runs only.
+        var packChars = 300
+        /// The most units one pack holds.
+        var packUnits = 12
+
+        /// Every unit in one request, however long.
+        static let none = Limits(shortUnit: .max, packChars: .max, packUnits: .max)
+    }
+
     static let separator = "; "
 
     /// Groups short units into requests of up to `packUnits` units and `packChars`
     /// characters, in order. A long unit gets a request of its own and does not end
     /// the group being filled, so the short units on either side can share one.
-    static func pack(_ units: [[String]]) -> [[Int]] {
+    static func pack(_ units: [[String]], _ limits: Limits = Limits()) -> [[Int]] {
         var packs: [[Int]] = []
         var current: [Int] = []
         var chars = 0
         for (i, unit) in units.enumerated() {
             let n = unit.reduce(0) { $0 + $1.count }
-            if n > shortUnit {
+            if n > limits.shortUnit {
                 packs.append([i])
                 continue
             }
-            if !current.isEmpty && (chars + n > packChars || current.count >= packUnits) {
+            if !current.isEmpty
+                && (chars + n > limits.packChars || current.count >= limits.packUnits)
+            {
                 packs.append(current)
                 current = []
                 chars = 0
@@ -55,7 +71,7 @@ enum Packer {
             if k > 0 { s += AttributedString(separator) }
             for (r, text) in units[u].enumerated() {
                 var run = AttributedString(text)
-                run[RunKey.self] = u << 16 | r
+                run[RunKey.self] = RunKey.tag(unit: u, run: r)
                 s += run
             }
         }
@@ -74,7 +90,7 @@ enum Packer {
         var lastRun: [Int: Int] = [:]
         for run in text.runs {
             guard let key = run[RunKey.self] else { continue }
-            let (u, r) = (key >> 16, key & 0xFFFF)
+            let (u, r) = (RunKey.unit(of: key), RunKey.run(of: key))
             if let prev = lastRun[u], r < prev { out.reordered.insert(u) }
             lastRun[u] = r
             out.text[key, default: ""] += String(text[run.range].characters)
@@ -91,7 +107,7 @@ enum Packer {
         let got = runs.text
         var out: [String] = []
         for (r, src) in unit.enumerated() {
-            if let t = got[u << 16 | r] {
+            if let t = got[RunKey.tag(unit: u, run: r)] {
                 out.append(t)
             } else if hasWords(src) {
                 return nil
