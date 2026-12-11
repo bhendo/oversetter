@@ -27,6 +27,8 @@
         "iframe",
         "object",
     ]);
+    // Elements that show a placeholder: the page's text, unlike what is typed there.
+    const FIELDS = "input[placeholder], textarea[placeholder]";
     const HTML_NS = "http://www.w3.org/1999/xhtml";
     const TOAST_ID = "__oversetter-toast";
     const HAS_LETTER = /\p{L}/u;
@@ -43,12 +45,15 @@
     // A unit is the text nodes of one block (a paragraph, list item, link label)
     // up to a line break, in document order. It is translated as one piece so a
     // sentence keeps its context across links and bold text, and each node gets
-    // back its own part of the translation.
+    // back its own part of the translation. A field's placeholder is a unit of its
+    // own, with the attribute's Attr node in place of a text node: both hold their
+    // text in nodeValue.
     const units = new Set(); // every unit on the page
     const pending = new Set(); // units waiting for a translation
-    const unitOf = new Map(); // Text node -> its unit
-    const original = new Map(); // Text node -> its Norwegian value
-    const applied = new Map(); // Text node -> the value we wrote into it
+    const unitOf = new Map(); // Text or Attr node -> its unit
+    const original = new Map(); // Text or Attr node -> its Norwegian value
+    const applied = new Map(); // Text or Attr node -> the value we wrote into it
+    const norwegianOf = new Map(); // English placeholder -> the Norwegian it came from
     const cache = new Map(); // unit key -> translated runs
     let mode = "translated"; // or "original"
     let running = false;
@@ -62,10 +67,16 @@
         return (
             el.namespaceURI !== HTML_NS || // SVG, MathML
             SKIP_TAGS.has(el.localName) ||
+            keepsOriginal(el) ||
+            el.id === TOAST_ID
+        );
+    }
+
+    function keepsOriginal(el) {
+        return (
             el.isContentEditable ||
             el.getAttribute("translate") === "no" ||
-            el.classList.contains("notranslate") ||
-            el.id === TOAST_ID
+            el.classList.contains("notranslate")
         );
     }
 
@@ -99,7 +110,12 @@
             if (!original.has(root) && !insideRejected(root)) addUnit([root], blockOf(root));
             return;
         }
-        if (root.nodeType !== Node.ELEMENT_NODE || insideRejected(root)) return;
+        if (root.nodeType !== Node.ELEMENT_NODE) return;
+        if (root.matches(FIELDS)) {
+            collectPlaceholder(root);
+            return;
+        }
+        if (insideRejected(root)) return;
 
         // Consecutive text nodes form one unit while they share a block and no line
         // break, nested block or skipped element (inline <code>, say) lies between.
@@ -111,6 +127,10 @@
                 acceptNode(n) {
                     if (n.nodeType === Node.ELEMENT_NODE && rejectElement(n)) {
                         boundary++;
+                        if (n.matches(FIELDS)) {
+                            flush(); // keep the units in document order
+                            collectPlaceholder(n);
+                        }
                         return NodeFilter.FILTER_REJECT;
                     }
                     return NodeFilter.FILTER_ACCEPT;
@@ -144,6 +164,21 @@
         flush();
     }
 
+    function collectPlaceholder(field) {
+        const attr = field.getAttributeNode("placeholder");
+        if (original.has(attr) || keepsOriginal(field)) return;
+        if (field.parentElement && insideRejected(field.parentElement)) return;
+        addUnit([attr], field);
+    }
+
+    // The Norwegian of a node. Pages build fields from other fields, so a new one can
+    // start out with a placeholder we translated: Wikipedia's search field does, when
+    // it is clicked. The copy's Norwegian is the first field's.
+    function sourceText(node) {
+        const copied = node.nodeType === Node.ATTRIBUTE_NODE && norwegianOf.get(node.nodeValue);
+        return copied || node.nodeValue;
+    }
+
     function addUnit(nodes, block) {
         // Whitespace-only nodes at the ends carry nothing; inner ones separate words.
         let i = 0;
@@ -153,13 +188,16 @@
         nodes = nodes.slice(i, j);
         if (!nodes.some((t) => HAS_LETTER.test(t.nodeValue))) return;
 
-        const runs = nodes.map((t) => t.nodeValue.replace(/\s+/g, " "));
+        const runs = nodes.map((t) => sourceText(t).replace(/\s+/g, " "));
         runs[0] = runs[0].trimStart();
         runs[runs.length - 1] = runs[runs.length - 1].trimEnd();
         const unit = { nodes, runs, block, key: runs.join("␞") };
         for (const t of nodes) {
-            original.set(t, t.nodeValue);
+            const src = sourceText(t);
+            original.set(t, src);
             unitOf.set(t, unit);
+            // A copy of our English, added while the original shows.
+            if (mode === "original" && t.nodeValue !== src) t.nodeValue = src;
         }
         units.add(unit);
         pending.add(unit);
@@ -175,11 +213,16 @@
         pending.delete(unit);
     }
 
+    // An Attr node is never connected itself; the element it is on can be.
+    function isOnPage(node) {
+        return (node.ownerElement ?? node).isConnected;
+    }
+
     // --- Translating ---------------------------------------------------------
 
     function apply(unit, translated) {
         unit.nodes.forEach((t, k) => {
-            if (!t.isConnected) return;
+            if (!isOnPage(t)) return;
             const src = original.get(t);
             let value = translated[k] ?? src;
             // Keep the node's own edge whitespace: it separates its words from the
@@ -189,6 +232,7 @@
             if (lead && !/^\s/.test(value)) value = lead + value;
             if (trail && !/\s$/.test(value)) value += trail;
             applied.set(t, value);
+            if (t.nodeType === Node.ATTRIBUTE_NODE) norwegianOf.set(value, src);
             if (t.nodeValue !== value) t.nodeValue = value;
         });
     }
@@ -198,7 +242,7 @@
     function applyCached() {
         if (mode !== "translated") return;
         for (const unit of pending) {
-            if (!unit.nodes.some((t) => t.isConnected)) {
+            if (!unit.nodes.some(isOnPage)) {
                 dropUnit(unit);
                 continue;
             }
@@ -289,7 +333,7 @@
         if (mode === "translated") {
             mode = "original";
             for (const [t, value] of original)
-                if (t.isConnected && t.nodeValue !== value) t.nodeValue = value;
+                if (isOnPage(t) && t.nodeValue !== value) t.nodeValue = value;
             applied.clear();
             badge();
         } else {
@@ -350,11 +394,14 @@
     const observer = new MutationObserver((records) => {
         let added = false;
         for (const rec of records) {
-            if (rec.type === "characterData") {
-                const t = rec.target;
+            if (rec.type !== "childList") {
+                const t =
+                    rec.type === "attributes"
+                        ? rec.target.getAttributeNode("placeholder")
+                        : rec.target;
                 const unit = unitOf.get(t);
                 if (!unit) {
-                    collect(t);
+                    collect(rec.target);
                     added = true;
                     continue;
                 }
@@ -388,6 +435,7 @@
         childList: true,
         subtree: true,
         characterData: true,
+        attributeFilter: ["placeholder"],
     });
     pump();
 })();

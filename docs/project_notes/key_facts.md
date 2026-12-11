@@ -31,6 +31,11 @@ Measured on an M4, macOS 27.2.1 (see `docs/plans/2026-12-04-on-device-translatio
 - **`translate(_: AttributedString)` keeps custom attributes** on the translated runs; the batch API `translations(from:)` drops them (`attributedTargetText` is nil). The framework splits input on newlines
 - **Downloading languages** needs a session from SwiftUI's `.translationTask` (`prepareTranslation()`), so it lives in the containing app (`SetupView.swift`)
 
+## Content Script
+
+- **A placeholder is a unit of one `Attr` node** (#18). `Attr.nodeValue` reads and writes the attribute as `Text.nodeValue` does the text, so the maps, the cache and the toggle treat both alike. The difference: an `Attr`'s `isConnected` is always false, so ask its `ownerElement` (`isOnPage`)
+- **Pages copy what we wrote.** Wikipedia replaces its search field when it is clicked, and gives the new one the old one's placeholder, by then in English. `content.js` remembers which Norwegian each English placeholder came from; without that the English is sent as Norwegian and the toggle can't restore it. Text nodes have no such memory
+
 ## Debugging
 
 - **Native logs**: `Translator` logs to subsystem `com.bhendo.Oversetter.Extension`, category `translate`, one line per batch (units, requests, characters, time, units with moved words, retries, fallbacks). Stream them with `/usr/bin/log stream --predicate 'subsystem == "com.bhendo.Oversetter.Extension"'`; in the Bash tool, plain `log` is a zsh builtin

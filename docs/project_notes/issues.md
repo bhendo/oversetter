@@ -2,6 +2,21 @@
 
 ## Entries
 
+### 2026-12-11 - #18: Translate placeholder text in form fields
+
+- **Status**: Completed on branch `feature/18-translate-placeholders` (PR pending review)
+- **Description**: The hint in an `input` or `textarea` ("Søk i Wikipedia") is translated with the page, and the toolbar button switches it back.
+  - **Collecting:** `content.js` still skips fields and what is typed in them, but takes their `placeholder` as a unit of its own, in document order with the text around it. `translate="no"`, `notranslate` and editable areas still keep a field as it is.
+  - **Changes:** the observer also watches `placeholder`, so fields added later and hints the page changes are translated.
+  - **Copies:** a field that starts out with a placeholder we translated gets the first field's Norwegian as its original. Wikipedia does this when its search field is clicked.
+- **URL**: https://github.com/bhendo/oversetter/issues/18
+- **Notes**:
+  - **Found on the live page, not in the tests:** before the last point, clicking Wikipedia's search field sent the English back to the model as Norwegian, and switching to the original left it in English. It has a regression test now
+  - **Verified:** `make check`; no.wikipedia.org/wiki/Brunost in the WebKit harness (translated, field clicked, typed in, switched back); the real model on that page's first two batches gives "Search in Wikipedia"; breaking each of 12 behaviours in `content.js` fails at least one test
+  - **Left out:** `<option>` labels and the `value` of submit buttons can be what the form submits, so rewriting them can change what the site receives. `title`, `alt` and `aria-label` are attributes too, and aren't translated
+  - **Not done:** the app wasn't tried in Safari
+  - **Overlaps #16,** which also edits `apply` in `content.js`
+
 ### 2026-12-11 - #20: Limit local Playwright runs to 2 workers
 
 - **Status**: Completed on branch `chore/20-limit-playwright-workers` (PR pending review)

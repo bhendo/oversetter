@@ -44,7 +44,7 @@ test.describe("collecting units", () => {
         ]);
     });
 
-    test("skips code, form fields, SVG, editable text and text marked not to translate", async ({
+    test("skips code, text in form fields, SVG, editable text and text marked not to translate", async ({
         page,
         oversetter,
     }) => {
@@ -112,6 +112,197 @@ test.describe("collecting units", () => {
 
         expect(sent(oversetter)).toEqual([["Forsiden"]]);
         await expect(page.locator("a")).toHaveText(["FORSIDEN", "FORSIDEN"]);
+    });
+});
+
+test.describe("placeholders", () => {
+    const placeholders = (page) =>
+        page.locator("[placeholder]").evaluateAll((els) => els.map((el) => el.placeholder));
+
+    test("a field's placeholder is translated, its text is neither sent nor changed", async ({
+        page,
+        oversetter,
+    }) => {
+        await oversetter.open(`
+            <form>
+                <label>Søk</label>
+                <input type="search" placeholder="Søk i Wikipedia">
+                <input placeholder="Fornavn" value="Skrevet verdi">
+                <textarea placeholder="Din melding">Skrevet melding</textarea>
+                <input placeholder="0000">
+                <input placeholder="">
+            </form>
+        `);
+        await oversetter.click();
+        await oversetter.settled();
+
+        // In document order, so a label and its field's placeholder go side by side.
+        expect(sent(oversetter)).toEqual([
+            ["Søk"],
+            ["Søk i Wikipedia"],
+            ["Fornavn"],
+            ["Din melding"],
+        ]);
+        expect(await placeholders(page)).toEqual([
+            "SØK I WIKIPEDIA",
+            "FORNAVN",
+            "DIN MELDING",
+            "0000",
+            "",
+        ]);
+        await expect(page.locator("input").nth(1)).toHaveValue("Skrevet verdi");
+        await expect(page.locator("textarea")).toHaveValue("Skrevet melding");
+    });
+
+    test("fields marked not to translate, or in text that is, keep theirs", async ({
+        page,
+        oversetter,
+    }) => {
+        await oversetter.open(`
+            <p>Synlig tekst</p>
+            <input placeholder="Ikke oversett" translate="no">
+            <input placeholder="Heller ikke" class="notranslate">
+            <div translate="no"><input placeholder="Inni"></div>
+            <div contenteditable><input placeholder="Redigerbar"></div>
+        `);
+        await oversetter.click();
+        await oversetter.settled();
+        await page.evaluate(() => {
+            const field = document.createElement("input");
+            field.placeholder = "Lagt til";
+            document.querySelector("div[translate]").append(field);
+        });
+        await oversetter.idle();
+
+        expect(sent(oversetter)).toEqual([["Synlig tekst"]]);
+        expect(await placeholders(page)).toEqual([
+            "Ikke oversett",
+            "Heller ikke",
+            "Inni",
+            "Lagt til",
+            "Redigerbar",
+        ]);
+    });
+
+    test("a field on screen goes before text below it", async ({ oversetter }) => {
+        await oversetter.open(`
+            <div style="height: 3000px"><input placeholder="Øverst"></div>
+            <p>Midten</p>
+            <div style="height: 3000px"></div>
+            <input placeholder="Nederst">
+        `);
+        await oversetter.click();
+        await oversetter.settled();
+
+        expect(oversetter.batches).toEqual([[["Øverst"], ["Midten"], ["Nederst"]]]);
+    });
+
+    test("a second click shows the original, a third the translation", async ({
+        page,
+        oversetter,
+    }) => {
+        await oversetter.open(`<input placeholder="Søk">`);
+        await oversetter.click();
+        await oversetter.settled();
+        expect(await placeholders(page)).toEqual(["SØK"]);
+
+        await oversetter.click();
+        await oversetter.waitForBadge("");
+        expect(await placeholders(page)).toEqual(["Søk"]);
+
+        await oversetter.click();
+        await oversetter.settled();
+        await oversetter.idle();
+        expect(await placeholders(page)).toEqual(["SØK"]);
+        expect(oversetter.batches).toEqual([[["Søk"]]]);
+    });
+
+    test("translates fields the page adds, alone or inside other elements", async ({
+        page,
+        oversetter,
+    }) => {
+        await oversetter.open(`<form><input placeholder="Søk"></form>`);
+        await oversetter.click();
+        await oversetter.settled();
+
+        await page.evaluate(() => {
+            const field = document.createElement("input");
+            field.placeholder = "Søk";
+            document.querySelector("input").replaceWith(field);
+            document
+                .querySelector("form")
+                .insertAdjacentHTML("beforeend", `<div><input placeholder="Fornavn"></div>`);
+        });
+        await expect.poll(() => placeholders(page)).toEqual(["SØK", "FORNAVN"]);
+        expect(oversetter.batches).toEqual([[["Søk"]], [["Fornavn"]]]);
+    });
+
+    // Wikipedia replaces its search field when it is clicked, and gives the new one
+    // the old one's placeholder: our English.
+    test("a field that copies a translated placeholder has the same original", async ({
+        page,
+        oversetter,
+    }) => {
+        const replaceField = (placeholder) =>
+            page.locator("input").evaluate((old, placeholder) => {
+                const field = document.createElement("input");
+                field.placeholder = placeholder ?? old.placeholder;
+                old.replaceWith(field);
+            }, placeholder);
+        // Translating the English again would give something else.
+        oversetter.translateWith((runs) => runs.map((run) => (run === "Søk" ? "Search" : "Wrong")));
+        await oversetter.open(`<input placeholder="Søk">`);
+        await oversetter.click();
+        await oversetter.settled();
+
+        await replaceField();
+        await oversetter.idle();
+        expect(await placeholders(page)).toEqual(["Search"]);
+
+        await oversetter.click();
+        await oversetter.waitForBadge("");
+        expect(await placeholders(page)).toEqual(["Søk"]);
+
+        // The page may have kept the English and use it while the original shows.
+        await replaceField("Search");
+        await expect.poll(() => placeholders(page)).toEqual(["Søk"]);
+
+        await oversetter.click();
+        await oversetter.settled();
+        expect(await placeholders(page)).toEqual(["Search"]);
+        expect(oversetter.batches).toEqual([[["Søk"]]]);
+    });
+
+    test("translates a placeholder the page changes, removes or sets later", async ({
+        page,
+        oversetter,
+    }) => {
+        await oversetter.open(`<input placeholder="Søk"><input><p placeholder="Nei">Avsnitt</p>`);
+        await oversetter.click();
+        await oversetter.settled();
+        const [first, second] = [page.locator("input").first(), page.locator("input").last()];
+
+        await first.evaluate((el) => (el.placeholder = "Søk i kart"));
+        await second.evaluate((el) => (el.placeholder = "Fornavn"));
+        await expect(first).toHaveAttribute("placeholder", "SØK I KART");
+        await expect(second).toHaveAttribute("placeholder", "FORNAVN");
+
+        await first.evaluate((el) => el.removeAttribute("placeholder"));
+        await oversetter.idle();
+        await expect(first).not.toHaveAttribute("placeholder");
+        await first.evaluate((el) => (el.placeholder = "Søk"));
+        await expect(first).toHaveAttribute("placeholder", "SØK");
+
+        // Only fields show a placeholder.
+        await page.locator("p").evaluate((el) => el.setAttribute("placeholder", "Fortsatt nei"));
+        await oversetter.idle();
+        await expect(page.locator("p")).toHaveAttribute("placeholder", "Fortsatt nei");
+        expect(oversetter.batches.slice(1)).toEqual([[["Søk i kart"], ["Fornavn"]]]);
+
+        // The page's latest values are what the original now is.
+        await oversetter.click();
+        await oversetter.waitForBadge("");
+        expect(await placeholders(page)).toEqual(["Søk", "Fornavn", undefined]);
     });
 });
 
