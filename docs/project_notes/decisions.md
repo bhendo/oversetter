@@ -1,5 +1,7 @@
 # Architectural Decisions
 
+Newest first; number each one after the highest. When a later ADR replaces one, leave its text and add that to its heading: `(YYYY-MM-DD, superseded by ADR-NNN)`.
+
 ## Entries
 
 ### ADR-004: Keep the model's English when words move across runs (2026-12-11)
@@ -42,10 +44,10 @@
 - `main` holds the same commits as the PR branch, so `git branch -d`, `git branch --merged`, and worktree removal treat merged branches as merged
 - `git log --first-parent main` lists one commit per PR, `git revert -m1 <merge>` undoes a whole PR, and `git bisect --first-parent` visits only states that were the tip of `main`
 - The merged result is not tested before it lands when `main` moved after the PR's last CI run; CI's push run on `main` catches it afterwards
-- Nothing reaches `main` without a PR, project-notes logs and agent work included. Loosening that means editing the ruleset, not adding a bypass
+- Nothing reaches `main` without a PR, project notes and agent work included. Loosening that means editing the ruleset, not adding a bypass
 - Everything committed is public: no secrets, no private notes. A global gitleaks pre-commit hook scans each commit
 
-### ADR-002: Translate one block per AttributedString request; pack short blocks (2026-12-09)
+### ADR-002: Translate one block per AttributedString request; pack short blocks (2026-12-09, fallback rule superseded by ADR-004)
 
 **Context:**
 
@@ -56,7 +58,7 @@
 
 **Decision:**
 
-- A unit is one block's text nodes in order ("runs"). `Packer` (`Oversetter/Shared (Extension)/Translator.swift`) tags each run with `RunKey` (`unit << 16 | run`) and sends one `translate(_:)` per pack
+- A unit is one block's text nodes in order ("runs"). `Packer` (`Oversetter/Shared (Extension)/Core/Packer.swift`) tags each run with `RunKey` (`unit << 16 | run`) and sends one `translate(_:)` per pack
 - Units up to 80 characters are packed together, up to 12 units or 300 characters per request, joined by `"; "`. Longer units go alone
 - A unit whose runs come back reordered (V2 word order moves words across runs) or with a worded run missing falls back to translating run by run (replaced by ADR-004)
 - `Translator` is an actor holding one `.highFidelity` session; batches run one at a time, first come first served, since parallel sessions are no faster
