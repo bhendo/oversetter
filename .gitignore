@@ -10,6 +10,10 @@ node_modules/
 .swiftpm/
 test-results/
 
+# The batching bench's captures and results: third-party page text (make bench)
+bench/corpus/
+bench/results/
+
 # Claude Code
 .claude/worktrees
 .claude/settings.local.json

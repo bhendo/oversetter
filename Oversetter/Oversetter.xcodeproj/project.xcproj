@@ -81,6 +81,12 @@
           "path": "Core",
           "children": [
             {
+              "path": "Batch.swift",
+              "target-membership": [
+                "Oversetter Extension (iOS)/compile-sources",
+                "Oversetter Extension (macOS)/compile-sources",
+              ],
+            }, {
               "path": "Packer.swift",
               "target-membership": [
                 "Oversetter Extension (iOS)/compile-sources",

@@ -47,6 +47,7 @@
 - Neighbours in a pack sometimes bleed into each other ("Strømprisen" → "Streaming price"); `assemble` also strips a separator the model attached to a unit's last run
 - A fallback unit loses its sentence context, so it can read worse than its neighbours
 - Measurements are from one M4; see `docs/plans/2026-12-04-on-device-translation-design.md`
+- #6 measured seven alternatives on four pages, the whole page at once among them (`docs/plans/2026-12-10-batching-strategies-design.md`). None is faster without translating worse, so this batching stays. A request costs ~0.14 s plus ~3.1 ms per character, so packing saves the per-request part and pack size barely matters; one request for the whole page loses most run tags and takes twice as long. Fallbacks and neighbour bleed, not batch sizes, are where time and quality are lost
 
 ### ADR-001: Apple Translation framework inside the Safari extension's handler (2026-12-09)
 

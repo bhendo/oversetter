@@ -7,13 +7,14 @@
 //  has one string per run, so the content script can write each back into its node.
 //
 //  Measured on an M4 with the Apple Intelligence (.highFidelity) model:
-//  - Cost is per sentence (~0.15 s each), not per character, so 16 menu labels sent
-//    as 16 requests (2.3 s) cost far more than one request holding all 16 (0.9 s).
+//  - A request costs ~0.14 s plus ~3 ms per character (#6), so 16 menu labels sent as
+//    16 requests (2.3 s) cost far more than one request holding all 16 (0.9 s).
 //  - An AttributedString request keeps custom attributes on the translated runs, so a
 //    paragraph with inline links translates as one sentence and still maps back.
 //  - Parallel sessions are no faster; the system serializes them.
 //
-//  Packing units into requests and mapping the runs back is in Core/Packer.swift.
+//  Packing units into requests, mapping the runs back and the run-by-run fallback
+//  are in Core/ (Batch.swift, Packer.swift); this file holds the session.
 //
 
 import Foundation
@@ -57,65 +58,47 @@ actor Translator {
                 installedSource: norwegian, target: english, preferredStrategy: .highFidelity)
         self.session = session
 
-        let packs = Packer.pack(units)
         let chars = units.reduce(0) { $0 + $1.reduce(0) { $0 + $1.count } }
         let start = ContinuousClock.now
 
         // One translate call per pack. translations(from:) would take them all at once,
         // but it drops the attributes (attributedTargetText is nil for every response),
         // and it is no faster.
-        var out: [[String]?] = Array(repeating: nil, count: units.count)
+        let outcome: Batch.Outcome
         var checkedSetup = false
-        for pack in packs {
-            do {
-                let response = try await session.translate(Packer.source(pack, units))
-                guard let text = response.attributedTargetText else { continue }
-                let got = Packer.runs(of: text)
-                for u in pack { out[u] = Packer.assemble(u, units[u], got) }
-            } catch {
-                log.error(
-                    "pack of \(pack.count, privacy: .public) failed: \(String(describing: error), privacy: .public)"
-                )
-                if !checkedSetup {
+        do throws(TranslatorFailure) {
+            outcome = try await Batch.translate(
+                units,
+                pack: { try await session.translate($0).attributedTargetText },
+                run: { try await session.translate($0).targetText },
+                failed: { (pack, error) async throws(TranslatorFailure) in
+                    log.error(
+                        "pack of \(pack.count, privacy: .public) failed: \(String(describing: error), privacy: .public)"
+                    )
+                    guard !checkedSetup else { return }
                     checkedSetup = true
                     if let setup = await Self.setupProblem() {
-                        self.session = nil
-                        return .failure(TranslatorFailure(message: setup))
+                        throw TranslatorFailure(message: setup)
                     }
-                }
-            }
-        }
-
-        // Units that did not map back (or failed): translate their runs on their own.
-        var fallbacks = 0
-        var failures = 0
-        for u in units.indices where out[u] == nil {
-            fallbacks += 1
-            var runs: [String] = []
-            for src in units[u] {
-                if Packer.hasWords(src), let t = try? await session.translate(src).targetText {
-                    runs.append(t)
-                } else {
-                    if Packer.hasWords(src) { failures += 1 }
-                    runs.append(src)
-                }
-            }
-            out[u] = runs
+                })
+        } catch {
+            self.session = nil
+            return .failure(error)
         }
 
         let elapsed = ContinuousClock.now - start
         log.info(
-            "\(units.count, privacy: .public) units, \(packs.count, privacy: .public) requests, \(chars, privacy: .public) chars in \(elapsed, privacy: .public); \(fallbacks, privacy: .public) run-by-run fallbacks, \(failures, privacy: .public) runs untranslated"
+            "\(units.count, privacy: .public) units, \(outcome.requests, privacy: .public) requests, \(chars, privacy: .public) chars in \(elapsed, privacy: .public); \(outcome.fallbacks.count, privacy: .public) run-by-run fallbacks, \(outcome.untranslated, privacy: .public) runs untranslated"
         )
 
         let total = units.reduce(0) { $0 + $1.filter(Packer.hasWords).count }
-        if total > 0 && failures == total {
+        if total > 0 && outcome.untranslated == total {
             self.session = nil
             return .failure(
                 TranslatorFailure(
                     message: "Translation failed for every piece of text in this batch."))
         }
-        return .success(out.map { $0 ?? [] })
+        return .success(outcome.translations)
     }
 
     /// A user-facing explanation when the languages are not usable on this device.

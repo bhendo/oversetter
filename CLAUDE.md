@@ -18,16 +18,18 @@ extension/            # Web extension: manifest, background.js, content.js, icon
 Oversetter/           # Xcode project: macOS + iOS app and extension targets
   Shared (App)/       # SetupView (extension status, language download)
   Shared (Extension)/ # SafariWebExtensionHandler, Translator (session)
-    Core/             # Foundation-only code: Packer (packing, run mapping)
+    Core/             # Foundation-only code: Packer (packing, run mapping), Batch (the per-batch loop)
 tests/extension/      # Playwright: content.js and background.js in WebKit
-tests/swift/          # Swift Testing: Packer, via the root Package.swift
+tests/swift/          # Swift Testing: Packer and Batch, via the root Package.swift
+bench/                # Batching bench (local only): capture.spec.js (real pages), swift/ (make bench)
 docs/plans/           # Design docs
 docs/project_notes/   # Project memory (see below)
 ```
 
 - The Xcode project references `extension/` files by relative path; adding or renaming one means updating `project.xcproj` too (see `key_facts.md`)
 - Node tooling config (`package.json`, `eslint.config.js`, `.prettierrc`, `playwright.config.js`) stays at the root and is not bundled
-- `Package.swift` exists only for tests: it compiles `Shared (Extension)/Core/` so `swift test` runs without Xcode's project or the Translation framework. Code there must need nothing beyond Foundation. The Xcode project compiles the same files directly
+- `Package.swift` exists for the tests and the bench: it compiles `Shared (Extension)/Core/` so `swift test` runs without Xcode's project or the Translation framework. Code there must need nothing beyond Foundation. The Xcode project compiles the same files directly
+- `bench/corpus/` and `bench/results/` hold third-party page text and stay out of git
 
 ## Key Architecture Decisions
 
@@ -57,9 +59,13 @@ make lint-extension    # ESLint
 make lint-swift        # swift-format lint --strict
 make format-extension  # Prettier
 make format-swift      # swift-format format
+
+# Batching bench (local only, not in check or CI)
+make bench-capture     # real pages in WebKit -> bench/corpus/ (network)
+make bench             # every batching strategy with the real model -> bench/results/ (Apple Intelligence)
 ```
 
-Tests cover `content.js` and `background.js` (in WebKit, with Safari's extension APIs stubbed and a fake native handler) and `Packer`. `Translator`'s session handling is untested: it needs the Translation framework.
+Tests cover `content.js` and `background.js` (in WebKit, with Safari's extension APIs stubbed and a fake native handler), and `Packer` and the per-batch loop in `Batch` (with a fake model). `Translator`'s session handling is untested: it needs the Translation framework.
 
 <!-- dev-workflow:begin. /dev-workflow:adopt rewrites this block from the plugin, so change it there (github.com/bhendo/claude-plugins, plugins/dev-workflow). This project's own rules go in "Workflow Specifics" after the block. -->
 

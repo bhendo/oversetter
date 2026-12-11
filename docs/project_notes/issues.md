@@ -2,6 +2,21 @@
 
 ## Entries
 
+### 2026-12-10 - #6: Measure other batching strategies, including the whole page at once
+
+- **Status**: Completed on branch `feature/6-batching-bench` (PR pending review)
+- **Description**: The batching is measured, and stays as it is.
+  - **Refactor:** `Packer`'s limits are a `Packer.Limits` value. The per-batch loop (pack → translate → assemble → run-by-run fallback) moved from `Translator.run` to `Core/Batch.swift`, with the model passed in as closures; `Translator` keeps the session, the setup check and the log line. 8 `BatchTests` run the loop with a fake model, so the fallback is tested now; 2 new `Pack` tests cover other limits.
+  - **Bench:** `make bench-capture` saves what `content.js` sends on four real pages (the nrk.no front page and an article, Wikipedia's Brunost, Skatteetaten's tax return page) under three content batchings, in the extension tests' harness. `make bench` runs eight strategies through `Batch.translate` with a real session and writes timings, request counts and the English side by side. Local only; captures and results are gitignored.
+  - **Findings** (`docs/plans/2026-12-10-batching-strategies-design.md`): every packing variant is within noise (≤ 6%) of today's total time; the whole page in one batch delays the first English to the end; the whole page in one request takes twice as long and loses most run tags; no packing takes 35% longer and mistranslates labels ("Agder" → "Regret"). A request costs ~0.14 s plus 3.1 ms per character. Today's batching stays; ADR-002 gains a consequence bullet, and no default changes.
+- **URL**: https://github.com/bhendo/oversetter/issues/6
+- **Notes**:
+  - **`@testable import` in the bench:** Core's types stay internal to the extension instead of going public for a local tool. The cost: the bench builds in debug only
+  - **paragraphs-packed is beyond the issue's list:** added once the cost turned out to be per request, not per sentence. −15–19% on prose pages, but three times the bleed
+  - **Found, not fixed**, filed: link-dense paragraphs that fall back run by run cost about a third of Wikipedia's time (#12); packed neighbours bleed today, "Karriere; Forside" → "CareerFront" / "page" (#13); `assemble` leaves the `"; "` separator when a unit ends in a punctuation-only run, "Wayback Machine.; " (#14)
+  - **Verified:** `make check`; three full sweeps gave identical English for every unit, with timing drift up to 6%; the capture passes on all four pages
+  - **Cost claim corrected:** "~0.15 s per sentence" in `key_facts.md`, `Translator.swift` and `content.js` now gives the measured cost
+
 ### 2026-12-10 - #10: Write .claude/settings.json in Claude Code's key order
 
 - **Status**: Completed on branch `chore/10-settings-key-order` (PR pending review)

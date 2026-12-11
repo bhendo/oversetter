@@ -1,10 +1,11 @@
 // swift-tools-version: 6.2
 
-// Unit tests for the extension's pure Swift code: everything in
-// Oversetter/Shared (Extension)/Core/, which must need nothing beyond Foundation. The
-// Xcode project compiles the same files straight into the extension targets; this
-// package exists only so `swift test` (make test-swift) can run them without Xcode,
-// Safari or the Translation framework.
+// Builds the extension's pure Swift code, everything in
+// Oversetter/Shared (Extension)/Core/, which must need nothing beyond Foundation, for
+// two users outside Xcode: the unit tests (`swift test`, make test-swift), which run
+// without Xcode, Safari or the Translation framework, and the batching bench
+// (make bench), which runs it with a real translation session. The Xcode project
+// compiles the same files straight into the extension targets.
 
 import PackageDescription
 
@@ -17,6 +18,11 @@ let package = Package(
             name: "OversetterCoreTests",
             dependencies: ["OversetterCore"],
             path: "tests/swift"
+        ),
+        .executableTarget(
+            name: "Bench",
+            dependencies: ["OversetterCore"],
+            path: "bench/swift"
         ),
     ],
     // The Xcode targets build with SWIFT_VERSION 5.0.

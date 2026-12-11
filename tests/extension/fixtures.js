@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 import { test as base, expect } from "@playwright/test";
 
 const EXTENSION = new URL("../../extension/", import.meta.url);
-const extensionFile = (name) => fileURLToPath(new URL(name, EXTENSION));
+export const extensionFile = (name) => fileURLToPath(new URL(name, EXTENSION));
 
 // content.js waits 150 ms after a page change before it sends anything.
 const QUIET_MS = 500;
@@ -129,11 +129,13 @@ class Tab {
     /** Loads `html` as the page, with content.js's messaging API stubbed. */
     async open(html) {
         await this.page.setContent(html);
-        await this.page.evaluate(() => {
-            window.browser = {
-                runtime: { sendMessage: (msg) => window.__oversetterSendMessage(msg) },
-            };
-        });
+        await this.#stubMessaging();
+    }
+
+    /** Loads the page at `url` instead: the batching bench captures real pages. */
+    async goto(url) {
+        await this.page.goto(url);
+        await this.#stubMessaging();
     }
 
     /** Clicks the toolbar button on this tab, and waits for background.js to inject content.js. */
@@ -152,6 +154,14 @@ class Tab {
     async settled() {
         await this.waitForBadge("EN");
     }
+
+    async #stubMessaging() {
+        await this.page.evaluate(() => {
+            window.browser = {
+                runtime: { sendMessage: (msg) => window.__oversetterSendMessage(msg) },
+            };
+        });
+    }
 }
 
 class Oversetter {
@@ -163,6 +173,8 @@ class Oversetter {
     nativeBatches = [];
     /** Where background.js caches translations; tests can set its quota or make it unavailable. */
     storage = new SessionStorage();
+    /** Source to inject in place of an extension file, by file name: the bench varies content.js's batch sizes. */
+    scripts = new Map();
 
     #context;
     #background;
@@ -227,6 +239,10 @@ class Oversetter {
 
     open(html) {
         return this.#first.open(html);
+    }
+
+    goto(url) {
+        return this.#first.goto(url);
     }
 
     click() {
@@ -308,7 +324,10 @@ class Oversetter {
     async #inject({ target, files }) {
         const tab = this.#tab(target.tabId);
         if (tab.restricted) throw new Error("Cannot inject scripts into this page");
-        for (const file of files) await tab.page.addScriptTag({ path: extensionFile(file) });
+        for (const file of files) {
+            const content = this.scripts.get(file);
+            await tab.page.addScriptTag(content ? { content } : { path: extensionFile(file) });
+        }
     }
 
     // The native handler's contract: { type: "translate", units } in,

@@ -13,9 +13,9 @@ export default [
     },
   },
   {
-    // Playwright tests run in Node. The callbacks they pass to page.evaluate()
-    // run in the page, and use only window and document from it.
-    files: ["tests/**/*.js", "playwright.config.js"],
+    // Playwright tests, and the bench's capture, run in Node. The callbacks they
+    // pass to page.evaluate() run in the page, and use only window and document from it.
+    files: ["tests/**/*.js", "bench/**/*.js", "playwright.config.js"],
     languageOptions: {
       globals: { ...globals.node, window: "readonly", document: "readonly" },
     },
