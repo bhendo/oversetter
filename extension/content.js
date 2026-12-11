@@ -33,8 +33,9 @@
 
     // Batch sizes in characters. The first batch is small so text on screen turns
     // English within about a second; later ones are larger for fewer round trips.
-    // The model costs ~0.15 s per sentence and runs one request at a time, so
-    // between batches nextBatch() re-reads the viewport to follow scrolling.
+    // The model costs ~0.14 s per request plus ~3 ms per character and runs one
+    // request at a time, so between batches nextBatch() re-reads the viewport to
+    // follow scrolling. #6 measured other sizes: none did better overall.
     const FIRST_BATCH_CHARS = 150;
     const BATCH_CHARS = 800;
     const BATCH_UNITS = 30;

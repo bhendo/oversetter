@@ -43,12 +43,15 @@ make format    # Auto-format all code
 make clean     # Remove build products
 ```
 
+`make bench-capture` and `make bench` compare batching strategies on real pages with the real model; they need the network and Apple Intelligence, so they run locally only. See `docs/plans/2026-12-10-batching-strategies-design.md`.
+
 ## Project Structure
 
 ```
 extension/     Web extension (manifest, background and content scripts)
 Oversetter/    Xcode project: macOS + iOS app and native extension handler
 tests/         Extension tests (Playwright) and Swift tests (Package.swift)
+bench/         Batching bench: page capture (Playwright) and the bench (Package.swift)
 docs/          Design doc and project notes
 ```
 
